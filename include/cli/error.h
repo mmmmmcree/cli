@@ -23,7 +23,6 @@ enum class errc : int
     missing_required,
     unexpected_positional,
     validation_failed,
-    allocation_failed,
 };
 
 LCF_CLI_API const std::error_category & cli_category() noexcept;

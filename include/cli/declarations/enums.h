@@ -12,7 +12,7 @@ enum class CompletionKind : std::uint8_t
     ePositional,
 };
 
-enum class OptionKind : std::uint8_t
+enum class CommandOptionKind : std::uint8_t
 {
     eFlag = 0,
     eValue,

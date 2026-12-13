@@ -68,7 +68,7 @@ void walk_completed_token(const CommandRegistry & registry, const PmrToken & tok
             const std::uint32_t opt_idx = Access::findOption(registry, state.m_cmd_index, name);
             if (opt_idx != k_invalid_node_index) {
                 state.m_used_options.push_back(opt_idx);
-                if (eq_pos == std::string_view::npos and Access::getOption(registry, opt_idx).m_kind == OptionKind::eValue) {
+                if (eq_pos == std::string_view::npos and Access::getOption(registry, opt_idx).m_kind == CommandOptionKind::eValue) {
                     state.m_pending_opt_index = opt_idx;
                 }
             }
@@ -85,7 +85,7 @@ void walk_completed_token(const CommandRegistry & registry, const PmrToken & tok
                     const std::uint32_t opt_idx = Access::findOption(registry, state.m_cmd_index, std::string_view {short_buf.data(), 2u});
                     if (opt_idx == k_invalid_node_index) { continue; }
                     state.m_used_options.push_back(opt_idx);
-                    if (Access::getOption(registry, opt_idx).m_kind == OptionKind::eValue) {
+                    if (Access::getOption(registry, opt_idx).m_kind == CommandOptionKind::eValue) {
                         if (j + 1u == text.size()) { state.m_pending_opt_index = opt_idx; }
                         return;
                     }
@@ -135,7 +135,7 @@ void append_option_name_candidates(
 
     for (const std::uint32_t opt_idx : cmd.m_options) {
         const OptionNode & opt = Access::getOption(registry, opt_idx);
-        const bool already_used = not opt.m_multi_value and opt.m_kind == OptionKind::eValue
+        const bool already_used = not opt.m_multi_value and opt.m_kind == CommandOptionKind::eValue
             and stdr::contains(state.m_used_options, opt_idx);
         if (already_used) { continue; }
         push_names(opt.m_names, opt.m_description);
@@ -222,7 +222,7 @@ CompletionResult complete_command(
     if (not state.m_end_of_options and active.starts_with("--")) {
         if (const std::size_t eq_pos = active.find('='); eq_pos != std::string_view::npos) {
             const std::uint32_t opt_idx = Access::findOption(registry, state.m_cmd_index, active.substr(0u, eq_pos));
-            if (opt_idx != k_invalid_node_index and Access::getOption(registry, opt_idx).m_kind == OptionKind::eValue) {
+            if (opt_idx != k_invalid_node_index and Access::getOption(registry, opt_idx).m_kind == CommandOptionKind::eValue) {
                 const std::string_view raw_token = line.substr(begin, end - begin);
                 const std::size_t raw_eq = raw_token.find('=');
                 const std::size_t val_begin = begin + static_cast<std::size_t>(raw_eq != std::string_view::npos) * (raw_eq + 1u);

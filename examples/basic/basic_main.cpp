@@ -15,43 +15,43 @@ int main(int argc, char ** argv)
     std::array<std::byte, 16384> arena_buf {};
     std::pmr::monotonic_buffer_resource arena {arena_buf.data(), arena_buf.size()};
 
-    // 1. Startup argv parsing (configure root Command directly)
+    // 1. Launch argv parsing (configure root Command directly)
     bool demo_mode = false;
     std::string user_name = "world";
 
-    cli::CommandRegistry startup {
+    cli::CommandRegistry launch_registry {
         cli::RegistryOptions {}
             .setName("cli_example_basic")
-            .setDescription("Demonstrates lcf::cli startup argv + runtime REPL parsing and completion.")
+            .setDescription("Demonstrates lcf::cli launch argv + runtime REPL parsing and completion.")
             .setMemoryResource(arena)};
-    cli::Command startup_root = startup.root();
-    startup_root.addFlag("--demo", demo_mode, "Run non-interactive scripted REPL demo");
-    startup_root.addOption("-n,--name", user_name, "Greeting target name");
+    cli::Command launch_root = launch_registry.root();
+    launch_root.addFlag("--demo", demo_mode, "Run non-interactive scripted REPL demo");
+    launch_root.addOption("-n,--name", user_name, "Greeting target name");
 
-    const auto startup_res = cli::utils::parse_argv(startup, argc, argv);
-    if (not startup_res) {
-        std::cerr << std::format("Argument error: {}\n", startup_res.error().getMessage());
+    const auto launch_res = cli::utils::parse_argv(launch_registry, argc, argv);
+    if (not launch_res) {
+        std::cerr << std::format("Argument error: {}\n", launch_res.error().getMessage());
         return 1;
     }
-    if (startup_res->isHelpRequested()) {
-        std::cout << startup_res->getHelpText();
+    if (launch_res->isHelpRequested()) {
+        std::cout << launch_res->getHelpText();
         return 0;
     }
 
     // 2. Runtime REPL command registry with PMR arena + choices + rest-of-line + completion
-    cli::CommandRegistry repl {
+    cli::CommandRegistry repl_registry {
         cli::RegistryOptions {}
             .setName("repl")
             .setDescription("Interactive command router powered by lcf::cli.")
             .setMemoryResource(arena)};
-    repl.root().setRequireSubcommand(true);
+    repl_registry.root().setRequireSubcommand(true);
 
     std::string log_level = "info";
     std::string log_message;
     bool loud = false;
     int repeat = 1;
 
-    cli::Command log_cmd = repl.addCommand("/log", "Emit a formatted log message");
+    cli::Command log_cmd = repl_registry.addCommand("/log", "Emit a formatted log message");
     log_cmd.addFlag("-v,--verbose", loud, "Upper-case prefix");
     log_cmd.addOption("-r,--repeat", repeat, "Repeat count");
     log_cmd.addPositional("level", log_level, "Severity level")
@@ -73,25 +73,25 @@ int main(int argc, char ** argv)
     });
 
     std::string target_help;
-    cli::Command help_cmd = repl.addCommand("/help", "Show command help");
+    cli::Command help_cmd = repl_registry.addCommand("/help", "Show command help");
     help_cmd.addPositional("command", target_help, "Optional subcommand name");
     help_cmd.setCallback([&] {
-        if (auto sub = repl.findCommand(target_help); not target_help.empty() and sub) {
+        if (auto sub = repl_registry.findCommand(target_help); not target_help.empty() and sub) {
             std::cout << sub.formatHelp();
         } else {
-            std::cout << repl.formatHelp();
+            std::cout << repl_registry.formatHelp();
         }
     });
 
     bool quit_requested = false;
-    repl.addCommand("/quit", "Exit REPL")
+    repl_registry.addCommand("/quit", "Exit REPL")
         .addAlias("/exit")
         .setCallback([&] { quit_requested = true; });
 
     std::cout << std::format("Hello, {}!\n", user_name);
 
     if (demo_mode) {
-        const auto comp = repl.complete("/log w", 6u);
+        const auto comp = repl_registry.complete("/log w", 6u);
         std::cout << std::format("Completion for '/log w': hint='{}', count={}\n",
             comp.getInlineHint(), comp.getCandidates().size());
 
@@ -102,7 +102,7 @@ int main(int argc, char ** argv)
             "/exit",
         }};
         for (const std::string_view line : k_script) {
-            const auto res = repl.parseLine(line);
+            const auto res = repl_registry.parseLine(line);
             if (not res) {
                 std::cerr << std::format("Parse error: {}\n", res.error().getMessage());
                 return 1;
@@ -120,7 +120,7 @@ int main(int argc, char ** argv)
         if (not std::getline(std::cin, line)) { break; }
         if (not line.empty() and line.back() == '\r') { line.pop_back(); }
         if (line.empty()) { continue; }
-        const auto res = repl.parseLine(line);
+        const auto res = repl_registry.parseLine(line);
         if (not res) {
             std::cerr << std::format("error: {}\n", res.error().getMessage());
         } else if (res->isHelpRequested()) {

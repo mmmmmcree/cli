@@ -297,7 +297,7 @@ std::uint32_t CommandRegistry::addFlagNode(
 {
     const auto index = static_cast<std::uint32_t>(m_options.size());
     details::OptionNode & opt = m_options.emplace_back(m_resource_p);
-    opt.m_kind = OptionKind::eFlag;
+    opt.m_kind = CommandOptionKind::eFlag;
     opt.m_description.assign(description);
     opt.m_target_p = target_p;
     if (target_p != nullptr) {
@@ -329,7 +329,7 @@ std::uint32_t CommandRegistry::addBoundOptionNode(std::uint32_t cmd_index, const
     opt.m_reset_slot_p = desc.m_reset_slot_p;
     opt.m_multi_value = desc.m_multi_value;
 
-    const bool is_positional = (desc.m_kind == OptionKind::ePositional);
+    const bool is_positional = (desc.m_kind == CommandOptionKind::ePositional);
     auto parsed = parse_name_spec(desc.m_names, is_positional, *m_resource_p);
     if (not parsed) {
         this->recordRegistrationError(cmd_index, std::move(parsed.error()));

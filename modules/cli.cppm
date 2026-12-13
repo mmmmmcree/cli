@@ -22,7 +22,7 @@ using lcf::cli::cli_category;
 using lcf::cli::make_error_code;
 
 using lcf::cli::CompletionKind;
-using lcf::cli::OptionKind;
+using lcf::cli::CommandOptionKind;
 
 using lcf::cli::cli_integer_c;
 using lcf::cli::cli_float_c;

@@ -106,7 +106,7 @@ struct ValueBindingDesc
     void * m_target_p = nullptr;
     value_apply_fn_t m_apply_fn_p = nullptr;
     ResetSlotBase * m_reset_slot_p = nullptr;
-    OptionKind m_kind = OptionKind::eValue;
+    CommandOptionKind m_kind = CommandOptionKind::eValue;
     bool m_multi_value = false;
 };
 
@@ -186,7 +186,7 @@ struct OptionNode
     validator_fn_t m_validator_fn {};
     completer_fn_t m_completer_fn {};
     std::size_t m_count = 0;
-    OptionKind m_kind = OptionKind::eValue;
+    CommandOptionKind m_kind = CommandOptionKind::eValue;
     bool m_required = false;
     bool m_rest_of_line = false;
     bool m_multi_value = false;

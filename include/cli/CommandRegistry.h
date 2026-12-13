@@ -22,7 +22,7 @@ namespace lcf::cli {
 
 namespace details { struct RegistryAccess; }
 
-// Direct PMR-backed command tree registry with zero Pimpl indirection.
+// Direct PMR-backed command tree registry.
 // Configure command-specific attributes (including on the root command) through Command handles.
 class CommandRegistry
 {

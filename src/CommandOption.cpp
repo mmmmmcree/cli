@@ -75,9 +75,9 @@ CommandOption & CommandOption::setRestOfLine(bool rest_of_line) noexcept
     return *this;
 }
 
-OptionKind CommandOption::getKind() const noexcept
+CommandOptionKind CommandOption::getKind() const noexcept
 {
-    if (not *this) { return OptionKind::eValue; }
+    if (not *this) { return CommandOptionKind::eValue; }
     return m_registry_p->getOptionNode(m_index).m_kind;
 }
 

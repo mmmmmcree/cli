@@ -64,7 +64,7 @@ public:
     LCF_CLI_API CommandOption & setValidator(validator_fn_t validator);
     LCF_CLI_API CommandOption & setRestOfLine(bool rest_of_line) noexcept;
 public:
-    LCF_CLI_API OptionKind getKind() const noexcept;
+    LCF_CLI_API CommandOptionKind getKind() const noexcept;
     LCF_CLI_API std::string_view getShortName() const noexcept;
     LCF_CLI_API std::string_view getLongName() const noexcept;
     LCF_CLI_API std::string_view getPrimaryName() const noexcept;

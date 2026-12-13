@@ -321,7 +321,7 @@ private:
         }
 
         details::OptionNode & opt = Access::getOption(m_registry, opt_idx);
-        if (opt.m_kind == OptionKind::eFlag) {
+        if (opt.m_kind == CommandOptionKind::eFlag) {
             if (has_inline) {
                 return {.m_error = this->makeUnexpectedValueError("flag", opt_name, tok.m_text, tok.m_offset)};
             }
@@ -356,7 +356,7 @@ private:
             }
 
             details::OptionNode & opt = Access::getOption(m_registry, opt_idx);
-            if (opt.m_kind == OptionKind::eFlag) {
+            if (opt.m_kind == CommandOptionKind::eFlag) {
                 if (next_is_eq) {
                     return {.m_error = this->makeUnexpectedValueError("flag", short_name, tok.m_text, tok.m_offset)};
                 }

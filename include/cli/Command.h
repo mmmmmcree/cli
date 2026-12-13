@@ -43,13 +43,13 @@ public:
     requires value_parsable_c<unwrapped_value_t<T>>
     CommandOption addOption(std::string_view names, T & target, std::string_view description = {})
     {
-        return this->addBoundOption(OptionKind::eValue, names, target, description);
+        return this->addBoundOption(CommandOptionKind::eValue, names, target, description);
     }
     template <typename T>
     requires value_parsable_c<unwrapped_value_t<T>>
     CommandOption addPositional(std::string_view name, T & target, std::string_view description = {})
     {
-        return this->addBoundOption(OptionKind::ePositional, name, target, description);
+        return this->addBoundOption(CommandOptionKind::ePositional, name, target, description);
     }
     template <typename F>
     requires std::invocable<F &> and std::same_as<std::invoke_result_t<F &>, void>
@@ -84,7 +84,7 @@ private:
     constexpr Command(CommandRegistry * registry_p, std::uint32_t index) noexcept :
         m_registry_p(registry_p), m_index(index) {}
     template <typename T>
-    CommandOption addBoundOption(OptionKind kind, std::string_view names, T & target, std::string_view description)
+    CommandOption addBoundOption(CommandOptionKind kind, std::string_view names, T & target, std::string_view description)
     {
         if (not *this) { return {}; }
         using ValueType = unwrapped_value_t<T>;

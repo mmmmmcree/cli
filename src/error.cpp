@@ -9,7 +9,7 @@ namespace lcf::cli {
 
 namespace {
 
-constexpr std::array<std::string_view, 14> k_error_messages {{
+constexpr std::array<std::string_view, 13> k_error_messages {{
     "success",
     "invalid CLI specification",
     "duplicate command or option name",
@@ -23,7 +23,6 @@ constexpr std::array<std::string_view, 14> k_error_messages {{
     "missing required argument",
     "unexpected positional argument",
     "validation failed",
-    "allocation failed",
 }};
 
 class CliErrorCategory final : public std::error_category
