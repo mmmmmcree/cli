@@ -108,8 +108,9 @@ reset_slot_handle_t allocate_reset_slot(std::pmr::memory_resource & resource, T 
         std::pmr::polymorphic_allocator<TypedResetSlot<T>> alloc {std::addressof(resource)};
         ResetSlotBase * slot_p = alloc.template new_object<TypedResetSlot<T>>(target);
         return reset_slot_handle_t::adopt(slot_p, ResetSlotTraits {.m_resource_p = std::addressof(resource)});
+    } else {
+        return {};
     }
-    return {};
 }
 
 struct ValueBindingDesc
