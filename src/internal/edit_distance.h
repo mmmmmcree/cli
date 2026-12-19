@@ -11,8 +11,7 @@
 
 namespace lcf::cli::details {
 
-inline std::size_t compute_edit_distance(
-    std::string_view lhs, std::string_view rhs, std::pmr::vector<std::size_t> & row)
+inline std::size_t compute_edit_distance(std::string_view lhs, std::string_view rhs, std::pmr::vector<std::size_t> & row)
 {
     if (lhs.size() < rhs.size()) { std::swap(lhs, rhs); }
     if (rhs.empty()) { return lhs.size(); }

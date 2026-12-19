@@ -1,14 +1,16 @@
 #pragma once
 
-#include <cli/CommandRegistry.h>
+#include <cli/declarations/structs.h>
+#include <cli/details/binding.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <string_view>
 
 namespace lcf::cli::details {
 
+struct RegistryImpl;
+
 CompletionResult complete_command(
-    const CommandRegistry & registry, std::uint32_t root_index, std::string_view line, std::size_t cursor_byte_offset);
+    const RegistryImpl & registry, CommandIndex root_index, std::string_view line, std::size_t cursor_byte_offset);
 
 } // namespace lcf::cli::details

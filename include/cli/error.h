@@ -1,11 +1,13 @@
 #pragma once
 
+#include <cli/config/macros.h>
 #include <cli/export.h>
 
 #include <system_error>
 #include <type_traits>
 #include <utility>
 
+LCF_CLI_EXPORT
 namespace lcf::cli {
 
 enum class errc : int
@@ -25,12 +27,10 @@ enum class errc : int
     validation_failed,
 };
 
-LCF_CLI_API const std::error_category & cli_category() noexcept;
+LCF_CLI_API const std::error_category & error_category() noexcept;
 
 inline std::error_code make_error_code(errc code) noexcept
-{
-    return {std::to_underlying(code), cli_category()};
-}
+{ return {std::to_underlying(code), error_category()}; }
 
 } // namespace lcf::cli
 

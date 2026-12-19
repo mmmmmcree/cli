@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cli/config/macros.h>
 #include <cli/declarations/enums.h>
 
 #include <cstddef>
@@ -9,6 +10,7 @@
 #include <system_error>
 #include <vector>
 
+LCF_CLI_EXPORT
 namespace lcf::cli {
 
 class Command;
@@ -75,14 +77,14 @@ struct CompletionCandidate
     std::string m_insert_text {};
     std::string m_label {};
     std::string m_description {};
-    CompletionKind m_kind = CompletionKind::eCommand;
+    CompletionKind m_kind = CompletionKind::eUnspecified;
 };
 
 struct CompletionResult
 {
     constexpr std::span<const CompletionCandidate> getCandidates() const noexcept { return m_candidates; }
     constexpr std::string_view getInlineHint() const noexcept { return m_inline_hint; }
-    [[nodiscard]] constexpr bool empty() const noexcept { return m_candidates.empty() and m_inline_hint.empty(); }
+    constexpr bool isEmpty() const noexcept { return m_candidates.empty() and m_inline_hint.empty(); }
     constexpr void clear() noexcept
     {
         m_candidates.clear();

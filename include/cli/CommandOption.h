@@ -1,35 +1,34 @@
 #pragma once
 
+#include <cli/config/macros.h>
 #include <cli/declarations/concepts.h>
 #include <cli/declarations/enums.h>
 #include <cli/declarations/structs.h>
-#include <cli/details/nodes.h>
+#include <cli/details/binding.h>
 #include <cli/export.h>
+#include <cli/utils/handle/BorrowedHandle.h>
 
 #include <cstddef>
-#include <cstdint>
 #include <initializer_list>
+#include <ranges>
 #include <span>
 #include <string_view>
+#include <vector>
 
+LCF_CLI_EXPORT
 namespace lcf::cli {
 
-class CommandRegistry;
 class Command;
 
 class CommandOption
 {
     friend class Command;
-    friend class CommandRegistry;
 public:
     using validator_fn_t = details::validator_fn_t;
     using completer_fn_t = details::completer_fn_t;
 public:
     constexpr CommandOption() noexcept = default;
-    constexpr explicit operator bool() const noexcept
-    {
-        return m_registry_p != nullptr and m_index != details::k_invalid_node_index;
-    }
+    constexpr explicit operator bool() const noexcept { return static_cast<bool>(m_registry_bh); }
     constexpr bool operator==(const CommandOption &) const noexcept = default;
 public:
     LCF_CLI_API CommandOption & setDescription(std::string_view description);
@@ -38,27 +37,29 @@ public:
     LCF_CLI_API CommandOption & setDefaultText(std::string_view default_text);
     LCF_CLI_API CommandOption & setChoices(std::span<const ChoiceSpec> choices);
     CommandOption & setChoices(std::initializer_list<ChoiceSpec> choices)
-    {
-        return this->setChoices(std::span<const ChoiceSpec> {choices.begin(), choices.size()});
-    }
+    { return this->setChoices(std::span<const ChoiceSpec> {choices.begin(), choices.size()}); }
     template <choice_spec_range_c R>
     CommandOption & setChoices(R && range)
     {
-        if constexpr (std::ranges::contiguous_range<R>
+        if (not *this) { return *this; }
+        if constexpr (std::ranges::contiguous_range<R> and std::ranges::sized_range<R>
             and std::same_as<std::remove_cvref_t<std::ranges::range_value_t<R>>, ChoiceSpec>) {
             return this->setChoices(std::span<const ChoiceSpec> {std::ranges::data(range), std::ranges::size(range)});
         } else {
-            this->clearChoices();
-            for (const ChoiceSpec spec : range) { this->appendChoice(spec); }
-            return *this;
+            std::vector<ChoiceSpec> specs;
+            if constexpr (std::ranges::sized_range<R>) { specs.reserve(std::ranges::size(range)); }
+            for (const ChoiceSpec spec : range) { specs.push_back(spec); }
+            return this->setChoices(std::span<const ChoiceSpec> {specs});
         }
     }
     template <choice_string_range_c R>
     CommandOption & setChoices(R && range)
     {
-        this->clearChoices();
-        for (const std::string_view value : range) { this->appendChoice(ChoiceSpec {value}); }
-        return *this;
+        if (not *this) { return *this; }
+        std::vector<ChoiceSpec> specs;
+        if constexpr (std::ranges::sized_range<R>) { specs.reserve(std::ranges::size(range)); }
+        for (const std::string_view value : range) { specs.emplace_back(value); }
+        return this->setChoices(std::span<const ChoiceSpec> {specs});
     }
     LCF_CLI_API CommandOption & setCompleter(completer_fn_t completer);
     LCF_CLI_API CommandOption & setValidator(validator_fn_t validator);
@@ -75,15 +76,13 @@ public:
     LCF_CLI_API bool isRestOfLine() const noexcept;
     LCF_CLI_API bool isMultiValue() const noexcept;
     LCF_CLI_API bool isMatched() const noexcept;
-    LCF_CLI_API std::size_t getCount() const noexcept;
+    LCF_CLI_API std::size_t getMatchCount() const noexcept;
 private:
-    constexpr CommandOption(CommandRegistry * registry_p, std::uint32_t index) noexcept :
-        m_registry_p(registry_p), m_index(index) {}
-    LCF_CLI_API void clearChoices() noexcept;
-    LCF_CLI_API void appendChoice(ChoiceSpec spec);
+    constexpr CommandOption(utils::BorrowedHandle<details::RegistryImpl *> registry_bh, details::OptionIndex index) noexcept :
+        m_registry_bh(registry_bh), m_index(index) {}
 private:
-    CommandRegistry * m_registry_p = nullptr;
-    std::uint32_t m_index = details::k_invalid_node_index;
+    utils::BorrowedHandle<details::RegistryImpl *> m_registry_bh {};
+    details::OptionIndex m_index {};
 };
 
 } // namespace lcf::cli

@@ -2,7 +2,7 @@
 #include <cli/error.h>
 #include <cli/tokenizer.h>
 
-#include "internal/Tokenizer.h"
+#include "internal/tokenizer.h"
 
 #include <algorithm>
 #include <array>
@@ -25,7 +25,7 @@ std::size_t LineScanner::skipWhitespace() noexcept
     return m_pos;
 }
 
-std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, bool strict)
+std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
 {
     const std::size_t quote_offset = m_pos++;
     const std::size_t close_pos = m_line.find('\'', m_pos);
@@ -37,7 +37,7 @@ std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, 
 
     out.append(m_line.substr(m_pos));
     m_pos = m_line.size();
-    if (not strict) { return std::nullopt; }
+    if (mode == ScanMode::eLenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::unterminated_quote),
         .m_message = "unterminated single quote",
@@ -46,7 +46,7 @@ std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, 
     };
 }
 
-std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, bool strict)
+std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
 {
     const std::size_t quote_offset = m_pos++;
     while (m_pos < m_line.size()) {
@@ -67,7 +67,7 @@ std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, 
         ++m_pos;
     }
 
-    if (not strict) { return std::nullopt; }
+    if (mode == ScanMode::eLenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::unterminated_quote),
         .m_message = "unterminated double quote",
@@ -76,7 +76,7 @@ std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, 
     };
 }
 
-std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std::size_t token_begin, bool strict)
+std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
 {
     if (m_pos + 1u < m_line.size()) {
         out.push_back(m_line[m_pos + 1u]);
@@ -85,7 +85,7 @@ std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std
     }
 
     const std::size_t escape_offset = m_pos++;
-    if (not strict) { return std::nullopt; }
+    if (mode == ScanMode::eLenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::trailing_escape),
         .m_message = "trailing escape character",
@@ -94,25 +94,26 @@ std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std
     };
 }
 
-std::expected<std::optional<PmrToken>, ParseError> LineScanner::nextStrictToken()
+std::expected<std::optional<PmrToken>, ParseError> LineScanner::scanToken(ScanMode mode)
 {
     this->skipWhitespace();
     if (m_pos >= m_line.size()) { return std::nullopt; }
 
     PmrToken token {m_resource_p};
     token.m_begin = m_pos;
+    token.m_raw_starts_with_dash = (m_line[m_pos] == '-');
 
     while (m_pos < m_line.size() and not is_ascii_space(m_line[m_pos])) {
         const char ch = m_line[m_pos];
         std::optional<ParseError> err {};
         if (ch == '\'') {
             token.m_quoted = true;
-            err = this->scanSingleQuoted(token.m_text, token.m_begin, true);
+            err = this->scanSingleQuoted(token.m_text, token.m_begin, mode);
         } else if (ch == '"') {
             token.m_quoted = true;
-            err = this->scanDoubleQuoted(token.m_text, token.m_begin, true);
+            err = this->scanDoubleQuoted(token.m_text, token.m_begin, mode);
         } else if (ch == '\\') {
-            err = this->scanBackslash(token.m_text, token.m_begin, true);
+            err = this->scanBackslash(token.m_text, token.m_begin, mode);
         } else {
             token.m_text.push_back(ch);
             ++m_pos;
@@ -124,41 +125,21 @@ std::expected<std::optional<PmrToken>, ParseError> LineScanner::nextStrictToken(
     return token;
 }
 
+std::expected<std::optional<PmrToken>, ParseError> LineScanner::nextStrictToken()
+{ return this->scanToken(ScanMode::eStrict); }
+
 std::optional<PmrToken> LineScanner::nextLenientToken()
 {
-    this->skipWhitespace();
-    if (m_pos >= m_line.size()) { return std::nullopt; }
-
-    PmrToken token {m_resource_p};
-    token.m_begin = m_pos;
-
-    while (m_pos < m_line.size() and not is_ascii_space(m_line[m_pos])) {
-        const char ch = m_line[m_pos];
-        if (ch == '\'') {
-            token.m_quoted = true;
-            this->scanSingleQuoted(token.m_text, token.m_begin, false);
-        } else if (ch == '"') {
-            token.m_quoted = true;
-            this->scanDoubleQuoted(token.m_text, token.m_begin, false);
-        } else if (ch == '\\') {
-            this->scanBackslash(token.m_text, token.m_begin, false);
-        } else {
-            token.m_text.push_back(ch);
-            ++m_pos;
-        }
-    }
-
-    token.m_end = m_pos;
-    return token;
+    auto token = this->scanToken(ScanMode::eLenient);
+    return std::move(*token);
 }
 
-PrefixScan scan_prefix_for_completion(
-    std::string_view line, std::size_t cursor_byte_offset, std::pmr::memory_resource & scratch)
+PrefixScan scan_prefix_for_completion(std::string_view line, std::size_t cursor_byte_offset, std::pmr::memory_resource & scratch)
 {
     const std::size_t cursor = std::min(cursor_byte_offset, line.size());
     const std::string_view prefix = line.substr(0u, cursor);
 
-    PrefixScan result {&scratch};
+    PrefixScan result {std::addressof(scratch)};
     result.m_active_begin = cursor;
     result.m_active_end = cursor;
 
@@ -171,7 +152,6 @@ PrefixScan scan_prefix_for_completion(
         result.m_active_text = std::move(token->m_text);
         result.m_active_begin = token->m_begin;
         result.m_active_end = cursor;
-        result.m_active_quoted = token->m_quoted;
         return result;
     }
 

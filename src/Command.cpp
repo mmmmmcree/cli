@@ -1,8 +1,8 @@
 #include <cli/Command.h>
-#include <cli/CommandRegistry.h>
 
-#include "internal/Completer.h"
-#include "internal/HelpFormatter.h"
+#include "internal/RegistryImpl.h"
+#include "internal/completer.h"
+#include "internal/help_formatter.h"
 
 #include <memory_resource>
 #include <utility>
@@ -11,53 +11,51 @@ namespace lcf::cli {
 
 Command & Command::setDescription(std::string_view description)
 {
-    if (*this) { m_registry_p->getCommandNode(m_index).m_description.assign(description); }
+    if (*this) { m_registry_bh->getCommandNode(m_index).m_description.assign(description); }
     return *this;
 }
 
 Command & Command::addAlias(std::string_view alias)
 {
-    if (*this) { m_registry_p->addCommandAlias(m_index, alias); }
+    if (*this) { m_registry_bh->addCommandAlias(m_index, alias); }
     return *this;
 }
 
 Command Command::addCommand(std::string_view name, std::string_view description)
 {
     if (not *this) { return {}; }
-    return m_registry_p->makeCommand(m_registry_p->addSubcommandNode(m_index, name, description));
+    return Command {m_registry_bh, m_registry_bh->addSubcommandNode(m_index, name, description)};
 }
 
 CommandOption Command::addFlag(std::string_view names, bool & target, std::string_view description)
 {
     if (not *this) { return {}; }
-    return m_registry_p->makeCommandOption(m_registry_p->addFlagNode(m_index, names, &target, description));
+    return CommandOption {m_registry_bh, m_registry_bh->addFlagNode(m_index, names, &target, description)};
 }
 
 CommandOption Command::addFlag(std::string_view names, std::string_view description)
 {
     if (not *this) { return {}; }
-    return m_registry_p->makeCommandOption(m_registry_p->addFlagNode(m_index, names, nullptr, description));
+    return CommandOption {m_registry_bh, m_registry_bh->addFlagNode(m_index, names, nullptr, description)};
 }
 
 std::pmr::memory_resource & Command::getMemoryResource() const noexcept
-{
-    return m_registry_p->getMemoryResource();
-}
+{ return m_registry_bh->getMemoryResource(); }
 
-CommandOption Command::addOptionNode(const details::ValueBindingDesc & desc)
+CommandOption Command::addOptionNode(details::ValueBindingDesc && desc)
 {
     if (not *this) { return {}; }
-    return m_registry_p->makeCommandOption(m_registry_p->addBoundOptionNode(m_index, desc));
+    return CommandOption {m_registry_bh, m_registry_bh->addBoundOptionNode(m_index, std::move(desc))};
 }
 
 Command & Command::setVoidCallback(void_callback_t callback)
 {
     if (not *this) { return *this; }
     if (not callback) {
-        m_registry_p->getCommandNode(m_index).m_callback = {};
+        m_registry_bh->getCommandNode(m_index).m_callback = {};
         return *this;
     }
-    m_registry_p->getCommandNode(m_index).m_callback = [fn = std::move(callback)]() -> std::expected<void, std::string> {
+    m_registry_bh->getCommandNode(m_index).m_callback = [fn = std::move(callback)]() -> std::expected<void, std::string> {
         fn();
         return {};
     };
@@ -66,96 +64,92 @@ Command & Command::setVoidCallback(void_callback_t callback)
 
 Command & Command::setFallibleCallback(fallible_callback_t callback)
 {
-    if (*this) { m_registry_p->getCommandNode(m_index).m_callback = std::move(callback); }
+    if (*this) { m_registry_bh->getCommandNode(m_index).m_callback = std::move(callback); }
     return *this;
 }
 
 Command & Command::clearCallback() noexcept
 {
-    if (*this) { m_registry_p->getCommandNode(m_index).m_callback = {}; }
+    if (*this) { m_registry_bh->getCommandNode(m_index).m_callback = {}; }
     return *this;
 }
 
 Command & Command::setRequireSubcommand(bool require) noexcept
 {
-    if (*this) { m_registry_p->getCommandNode(m_index).m_require_subcommand = require; }
+    if (*this) { m_registry_bh->getCommandNode(m_index).m_require_subcommand = require; }
     return *this;
 }
 
 Command & Command::setHelpFlag(std::string_view names, std::string_view description)
 {
-    if (*this) { m_registry_p->setCommandHelpFlag(m_index, names, description); }
+    if (*this) { m_registry_bh->setCommandHelpFlag(m_index, names, description); }
     return *this;
 }
 
 Command & Command::disableHelpFlag() noexcept
 {
-    if (*this) { m_registry_p->disableCommandHelpFlag(m_index); }
+    if (*this) { m_registry_bh->disableCommandHelpFlag(m_index); }
     return *this;
 }
 
 std::string_view Command::getName() const noexcept
 {
     if (not *this) { return {}; }
-    return m_registry_p->getCommandNode(m_index).m_name;
+    return m_registry_bh->getCommandNode(m_index).m_name;
 }
 
 std::string_view Command::getDescription() const noexcept
 {
     if (not *this) { return {}; }
-    return m_registry_p->getCommandNode(m_index).m_description;
+    return m_registry_bh->getCommandNode(m_index).m_description;
 }
 
-std::string Command::getCommandPath() const
+std::string Command::buildCommandPath() const
 {
     if (not *this) { return {}; }
-    return m_registry_p->buildCommandPath(m_index);
+    return m_registry_bh->buildCommandPath(m_index);
 }
 
-Command Command::getParent() const noexcept
+Command Command::getParent() noexcept
 {
     if (not *this) { return {}; }
-    const std::uint32_t parent_idx = m_registry_p->getCommandNode(m_index).m_parent_index;
-    if (parent_idx == details::k_invalid_node_index) { return {}; }
-    return Command {m_registry_p, parent_idx};
+    const std::optional<details::CommandIndex> parent_idx = m_registry_bh->getCommandNode(m_index).m_parent_index;
+    if (not parent_idx.has_value()) { return {}; }
+    return Command {m_registry_bh, *parent_idx};
 }
 
 bool Command::isSubcommandRequired() const noexcept
-{
-    return *this and m_registry_p->getCommandNode(m_index).m_require_subcommand;
-}
+{ return *this and m_registry_bh->getCommandNode(m_index).m_require_subcommand; }
 
 bool Command::isMatched() const noexcept
-{
-    return *this and m_registry_p->getCommandNode(m_index).m_matched;
-}
+{ return *this and m_registry_bh->getCommandNode(m_index).m_matched; }
 
-Command Command::findCommand(std::string_view name) const noexcept
+Command Command::findCommand(std::string_view name) noexcept
 {
     if (not *this) { return {}; }
-    const std::uint32_t sub_idx = m_registry_p->findSubcommandIndex(m_index, name);
-    if (sub_idx == details::k_invalid_node_index) { return {}; }
-    return Command {m_registry_p, sub_idx};
+    const std::optional<details::CommandIndex> sub_idx = m_registry_bh->findSubcommandIndex(m_index, name);
+    if (not sub_idx.has_value()) { return {}; }
+    return Command {m_registry_bh, *sub_idx};
 }
 
-CommandOption Command::findOption(std::string_view name) const noexcept
+CommandOption Command::findOption(std::string_view name) noexcept
 {
     if (not *this) { return {}; }
-    const std::uint32_t opt_idx = m_registry_p->findOptionIndex(m_index, name);
-    if (opt_idx == details::k_invalid_node_index) { return {}; }
-    return CommandOption {m_registry_p, opt_idx};
+    const std::optional<details::OptionIndex> opt_idx = m_registry_bh->findOptionIndex(m_index, name);
+    if (not opt_idx.has_value()) { return {}; }
+    return CommandOption {m_registry_bh, *opt_idx};
 }
 
 std::string Command::formatHelp() const
 {
     if (not *this) { return {}; }
-    return details::format_command_help(*m_registry_p, m_index);
+    return details::format_command_help(*m_registry_bh, m_index);
 }
 
 CompletionResult Command::complete(std::string_view line, std::size_t cursor_byte_offset) const
 {
     if (not *this) { return {}; }
-    return details::complete_command(*m_registry_p, m_index, line, cursor_byte_offset);
+    return details::complete_command(*m_registry_bh, m_index, line, cursor_byte_offset);
 }
 
 } // namespace lcf::cli

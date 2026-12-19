@@ -1,18 +1,23 @@
 #pragma once
 
+#include <cli/config/macros.h>
+
 #include <concepts>
 #include <expected>
-#include <optional>
 #include <ranges>
 #include <string_view>
 #include <system_error>
-#include <type_traits>
-#include <vector>
 
-namespace lcf::cli {
+LCF_CLI_EXPORT
+namespace lcf::cli::utils {
 
 template <typename T>
-struct ValueTraits;
+struct value_traits;
+
+} // namespace lcf::cli::utils
+
+LCF_CLI_EXPORT
+namespace lcf::cli {
 
 template <typename T>
 concept cli_integer_c = std::integral<T>
@@ -27,39 +32,9 @@ template <typename T>
 concept cli_float_c = std::same_as<T, float> or std::same_as<T, double>;
 
 template <typename T>
-struct is_optional : std::false_type {};
-
-template <typename T>
-struct is_optional<std::optional<T>> : std::true_type {};
-
-template <typename T>
-inline constexpr bool is_optional_v = is_optional<T>::value;
-
-template <typename T>
-struct is_vector : std::false_type {};
-
-template <typename T, typename Alloc>
-struct is_vector<std::vector<T, Alloc>> : std::true_type {};
-
-template <typename T>
-inline constexpr bool is_vector_v = is_vector<T>::value;
-
-template <typename T>
-struct unwrapped_value { using type = T; };
-
-template <typename T>
-struct unwrapped_value<std::optional<T>> { using type = T; };
-
-template <typename T, typename Alloc>
-struct unwrapped_value<std::vector<T, Alloc>> { using type = T; };
-
-template <typename T>
-using unwrapped_value_t = typename unwrapped_value<T>::type;
-
-template <typename T>
 concept value_parsable_c = requires(std::string_view text) {
-    { ValueTraits<T>::parse(text) } -> std::same_as<std::expected<T, std::error_code>>;
-    { ValueTraits<T>::typeName() } -> std::convertible_to<std::string_view>;
+    { utils::value_traits<T>::parse(text) } -> std::same_as<std::expected<T, std::error_code>>;
+    { utils::value_traits<T>::type_name() } -> std::convertible_to<std::string_view>;
 };
 
 struct ChoiceSpec;
@@ -70,6 +45,7 @@ concept choice_string_range_c = std::ranges::input_range<R>
 
 template <typename R>
 concept choice_spec_range_c = std::ranges::input_range<R>
-    and std::convertible_to<std::ranges::range_reference_t<R>, ChoiceSpec>;
+    and std::convertible_to<std::ranges::range_reference_t<R>, ChoiceSpec>
+    and (not std::convertible_to<std::ranges::range_reference_t<R>, std::string_view>);
 
 } // namespace lcf::cli

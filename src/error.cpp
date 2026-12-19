@@ -40,7 +40,7 @@ public:
 
 } // namespace
 
-const std::error_category & cli_category() noexcept
+const std::error_category & error_category() noexcept
 {
     static const CliErrorCategory k_category {};
     return k_category;
