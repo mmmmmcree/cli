@@ -24,7 +24,7 @@ int main(int argc, char ** argv)
             .setName("cli_example_basic")
             .setDescription("Demonstrates lcf::cli launch argv + runtime REPL parsing and completion.")
             .setMemoryResource(arena)};
-    cli::Command launch_root = launch_registry.root();
+    cli::Command launch_root = launch_registry.getRoot();
     launch_root.addFlag("--demo", demo_mode, "Run non-interactive scripted REPL demo");
     launch_root.addOption("-n,--name", user_name, "Greeting target name");
 
@@ -44,7 +44,7 @@ int main(int argc, char ** argv)
             .setName("repl")
             .setDescription("Interactive command router powered by lcf::cli.")
             .setMemoryResource(arena)};
-    repl_registry.root().setRequireSubcommand(true);
+    repl_registry.getRoot().setRequireSubcommand(true);
 
     std::string log_level = "info";
     std::string log_message;
@@ -67,8 +67,10 @@ int main(int argc, char ** argv)
         .setRequired(true)
         .setRestOfLine(true);
     log_cmd.setCallback([&] {
+        std::string_view suffix {};
+        if (loud) { suffix = "!"; }
         for (int i = 0; i < repeat; ++i) {
-            std::cout << std::format("[{}{}] {}\n", log_level, loud ? "!" : "", log_message);
+            std::cout << std::format("[{}{}] {}\n", log_level, suffix, log_message);
         }
     });
 

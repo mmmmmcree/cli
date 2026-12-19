@@ -1,37 +1,27 @@
-# cli
+# lcf::cli
 
 [English](README.md) | [简体中文](README.zh-CN.md)
 
-独立的 C++23 库。目标：`LCFCli::cli`。
+零第三方依赖的 C++23 命令注册、类型化参数解析与 Tab 补全库（`LCFCli::cli`，模块 `lcf.cli`），同时支持进程启动 `argc/argv` 与交互式运行时 REPL 命令行。
 
-## 构建
+## 特性
 
-    cmake --preset clang
-    cmake --build --preset clang-debug
-    cmake --build --preset clang-debug --target cli_examples cli_sandbox
-    ctest --preset clang-debug
+- **零外部依赖，Pimpl PMR 所有权**：`CommandRegistry` 仅持有一个 `utils::UniqueHandle<details::RegistryImpl *>`，内部节点池（`std::pmr::deque`）基于传入的 `std::pmr::memory_resource` 分配，解析、补全与帮助格式化均使用栈缓冲 `monotonic_buffer_resource`。移动构造或移动赋值 `CommandRegistry` 后，既有 `Command`、`CommandOption` 与 `ParseResult` 句柄依然有效，被移走对象处于安全的空状态。根命令属性通过 `registry.getRoot()` 配置。
+- **统一句柄子系统（`lcf::cli::utils`）**：提供与 `lcf::win` 对齐的 `BorrowedHandle`、`UniqueHandle`（默认 `Traits = unique_handle_traits<Handle>`）、`SharedHandle` 与 `adopt_out`。
+- **类型化变量绑定与无异常解析**：支持直接绑定 `bool`、有/无符号整数、浮点数（`float`/`double`，不含 `long double`）、`std::string`、`std::filesystem::path`、`std::optional<T>`、`std::vector<T>` 或自定义 `lcf::cli::utils::value_traits<T>`（提供 `type_name()` 与 `parse()`），返回 `std::expected<ParseResult, ParseError>`、统一 `lcf::cli::error_category()` 与拼写建议。
+- **双入口（启动参数 + REPL）**：
+  - `parse(std::span<const std::string_view>)` 与 `lcf::cli::utils::parse_argv(registry, argc, argv)` 用于启动参数解析。
+  - `parseLine(std::string_view)` 支持引号/转义分词、重复调用间自动恢复默认值，以及 `setRestOfLine(true)` 捕获行尾文本（不可与可变参数位置参数同时使用）。
+- **内置帮助与补全元数据**：自动生成对齐的 `--help`/`-h` 帮助文本，并提供渲染无关的 `complete(line, cursor)` 补全结果（`CompletionResult::isEmpty()`、子命令、别名、选项、`--opt=val`、候选列表、保留显式 `CompletionKind` 的自定义补全器与行内提示）。
 
-预设提供 `clang`、`gcc`、`msvc`（及开启命名模块后的 `*-modules`）。MSVC 需要开发者环境。可通过以下命令重新生成预设：
+## 构建、示例与沙盒
 
-    cmake -P cmake/utilities/cmake_presets/generate_cmake_presets.cmake
+```bash
+cmake --preset clang-modules
+cmake --build --preset clang-modules-debug
+cmake --build --preset clang-modules-debug --target cli_examples cli_sandbox
+ctest --preset clang-modules-debug --output-on-failure
+```
 
-编译型库由调用者在配置时通过 `-DBUILD_SHARED_LIBS=ON` 或 `OFF` 选择类型。纯头文件目标忽略此选项。预编译包保留构建该包时选定的类型。
-
-项目配置位于 `cmake/project/config.cmake`。测试、`examples/`、`sandbox/` 仅在独立开发时默认注册，作为消费者使用时默认关闭。`tests/verify/` 会将 GoogleTest 延迟到测试执行时获取；基准测试（`LCF_CLI_BUILD_BENCHMARKS`）及带外部 `deps.json` 的示例默认关闭，可在 CMake Cache 中按需开启。
-
-源码外构建目录会自动生成独立的 `.gitignore`（`*`）。
-
-没有第三方依赖的纯头文件库可直接复制 `include/cli` 使用，不需要生成头文件或运行 CMake 配置。编译型库使用生成的导出头文件，并将其与公共头文件一同安装，因此 Windows 上也支持静态和动态库构建。
-
-## 使用
-
-    add_subdirectory(path/to/cli)
-    target_link_libraries(app PRIVATE LCFCli::cli)
-
-也可以先安装本库，再使用 `find_package(LCFCli CONFIG REQUIRED)`。第三方依赖包和运行时 DLL 部署由消费者提供和负责。
-
-## 常规依赖
-
-本项目生成时的依赖选项为 `WITH_DEPS=OFF`。
-
-未包含常规第三方依赖工具；开发测试框架工具独立放在 tests/ 中。
+- `sandbox/sandbox.cpp` 注册目标 `cli_sandbox`。
+- `examples/basic/basic_main.cpp` 注册目标 `cli_example_basic`（传入 `--demo` 运行非交互演示）。
