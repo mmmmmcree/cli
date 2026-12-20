@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <ranges>
 
 namespace lcf::cli {
 
@@ -13,7 +14,7 @@ std::string ParseResult::getMatchedCommandPath() const
 
 bool ParseResult::isMatched(CommandView command) const noexcept
 {
-    if (not command or not m_matched_command) { return false; }
+    if (not command) { return false; }
     if (command.m_registry_bh != m_matched_command.m_registry_bh) { return false; }
     return std::ranges::contains(m_matched_chain, command.m_index);
 }
@@ -59,17 +60,14 @@ std::span<const std::string> ParseResult::getRawValues(std::string_view name) co
 
 bool ParseResult::isSameRegistry(OptionView option) const noexcept
 {
-    return static_cast<bool>(option)
-        and static_cast<bool>(m_matched_command)
-        and option.m_registry_bh == m_matched_command.m_registry_bh;
+    return static_cast<bool>(option) and option.m_registry_bh == m_matched_command.m_registry_bh;
 }
 
 OptionView ParseResult::resolveOptionByName(std::string_view name) const noexcept
 {
     if (not m_matched_command) { return {}; }
     const details::RegistryImpl & registry = *m_matched_command.m_registry_bh;
-    for (std::size_t i = m_matched_chain.size(); i > 0u; --i) {
-        const details::CommandIndex cmd_idx = m_matched_chain[i - 1u];
+    for (const details::CommandIndex cmd_idx : m_matched_chain | std::views::reverse) {
         if (const std::optional<details::OptionIndex> opt_idx = registry.findOptionIndex(cmd_idx, name); opt_idx.has_value()) {
             return details::RegistryImpl::make_option_view(registry, *opt_idx);
         }
@@ -82,17 +80,13 @@ OptionView ParseResult::resolveOptionByName(std::string_view name) const noexcep
 
 const details::DefaultSlotBase * ParseResult::findDefaultSlot(OptionView option) const noexcept
 {
-    if (not this->isSameRegistry(option)) { return nullptr; }
     return option.m_registry_bh->getOptionNode(option.m_index).m_default_slot_uh.get();
 }
 
 const details::ParsedOptionEntry * ParseResult::findEntry(OptionView option) const noexcept
 {
     if (not this->isSameRegistry(option)) { return nullptr; }
-    for (const details::ParsedOptionEntry & entry : m_matched_options) {
-        if (entry.m_index == option.m_index) { return std::addressof(entry); }
-    }
-    return nullptr;
+    return this->findEntry(option.m_index);
 }
 
 } // namespace lcf::cli

@@ -67,7 +67,7 @@ private:
 private:
     std::string_view m_line {};
     std::pmr::memory_resource * m_resource_p = nullptr;
-    std::size_t m_pos = 0;
+    std::size_t m_offset = 0;
 };
 
 struct PrefixScan
@@ -80,6 +80,6 @@ struct PrefixScan
     std::size_t m_active_end = 0;
 };
 
-PrefixScan scan_prefix_for_completion(std::string_view line, std::size_t cursor_byte_offset, std::pmr::memory_resource & scratch);
+PrefixScan scan_prefix_for_completion(std::string_view prefix, std::pmr::memory_resource & scratch);
 
 } // namespace lcf::cli::details

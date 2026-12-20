@@ -41,11 +41,16 @@ struct ParseResult
     {
         if (not this->isSameRegistry(option)) { return std::nullopt; }
         if (option.getKind() == CommandOptionKind::eFlag) {
-            if constexpr (std::same_as<T, bool>) { return this->isMatched(option); }
-            else { return std::nullopt; }
+            if constexpr (std::same_as<T, bool>) {
+                const details::ParsedOptionEntry * entry_p = this->findEntry(option.m_index);
+                return entry_p != nullptr and entry_p->m_count > 0u;
+            } else {
+                return std::nullopt;
+            }
         }
-        if (const std::span<const std::string> raw_values = this->getRawValues(option); not raw_values.empty()) {
-            return details::ValueParser<T>::parse(raw_values);
+        if (const details::ParsedOptionEntry * entry_p = this->findEntry(option.m_index);
+            entry_p != nullptr and not entry_p->m_raw_values.empty()) {
+            return details::ValueParser<T>::parse(entry_p->m_raw_values);
         }
         return details::read_default_value<T>(this->findDefaultSlot(option));
     }
@@ -56,9 +61,7 @@ struct ParseResult
     template <typename T>
     T getValueOr(OptionView option, T fallback) const
     {
-        std::optional<T> value = this->getValue<T>(option);
-        if (value.has_value()) { return std::move(*value); }
-        return fallback;
+        return this->getValue<T>(option).value_or(std::move(fallback));
     }
     template <typename T>
     T getValueOr(std::string_view name, T fallback) const
@@ -68,10 +71,9 @@ struct ParseResult
     std::vector<T> getValues(OptionView option) const
     {
         if (not this->isSameRegistry(option)) { return {}; }
-        if (const std::span<const std::string> raw_values = this->getRawValues(option); not raw_values.empty()) {
-            std::optional<std::vector<T>> parsed = details::ValueParser<std::vector<T>>::parse(raw_values);
-            if (parsed.has_value()) { return std::move(*parsed); }
-            return {};
+        if (const details::ParsedOptionEntry * entry_p = this->findEntry(option.m_index);
+            entry_p != nullptr and not entry_p->m_raw_values.empty()) {
+            return details::ValueParser<std::vector<T>>::parse(entry_p->m_raw_values).value_or(std::vector<T> {});
         }
         return details::read_default_values<T>(this->findDefaultSlot(option));
     }
@@ -91,6 +93,13 @@ private:
     LCF_CLI_API OptionView resolveOptionByName(std::string_view name) const noexcept;
     LCF_CLI_API const details::DefaultSlotBase * findDefaultSlot(OptionView option) const noexcept;
     const details::ParsedOptionEntry * findEntry(OptionView option) const noexcept;
+    const details::ParsedOptionEntry * findEntry(details::OptionIndex index) const noexcept
+    {
+        for (const details::ParsedOptionEntry & entry : m_matched_options) {
+            if (entry.m_index == index) { return &entry; }
+        }
+        return nullptr;
+    }
 };
 
 } // namespace lcf::cli

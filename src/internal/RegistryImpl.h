@@ -51,7 +51,8 @@ struct OptionNode
     void reset();
     void applyFlag() noexcept;
     std::expected<void, ParseError> applyValue(std::string_view raw_value);
-    std::expected<void, ParseError> validateValue(std::string_view raw_value, bool first_match) const;
+    std::expected<void, ParseError> validateValue(std::string_view raw_value) const;
+    std::expected<void, ParseError> invokeApply(void * target_p, std::string_view raw_value, bool first_match) const;
     void collectCompletions(
         std::string_view prefix,
         std::size_t replace_begin,

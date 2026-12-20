@@ -54,7 +54,23 @@ using unwrapped_value_t = typename unwrapped_value<T>::type;
 namespace details {
 
 constexpr char to_ascii_lower(char ch) noexcept
-{ return static_cast<char>(ch + static_cast<int>(ch >= 'A' and ch <= 'Z') * ('a' - 'A')); }
+{
+    if (ch >= 'A' and ch <= 'Z') { return static_cast<char>(ch + ('a' - 'A')); }
+    return ch;
+}
+
+template <typename T>
+std::expected<T, std::error_code> parse_from_chars(std::string_view text) noexcept
+{
+    if (text.empty()) { return std::unexpected(make_error_code(errc::invalid_value)); }
+    T value {};
+    const char * const last = text.data() + text.size();
+    const auto [ptr, ec] = std::from_chars(text.data(), last, value);
+    if (ec != std::errc {} or ptr != last) {
+        return std::unexpected(make_error_code(errc::invalid_value));
+    }
+    return value;
+}
 
 constexpr bool iequals_ascii(std::string_view lhs, std::string_view rhs) noexcept
 { return std::ranges::equal(lhs, rhs, {}, to_ascii_lower, to_ascii_lower); }
@@ -107,16 +123,7 @@ struct value_traits<T>
         else { return "UINT"; }
     }
     static std::expected<T, std::error_code> parse(std::string_view text) noexcept
-    {
-        if (text.empty()) { return std::unexpected(make_error_code(errc::invalid_value)); }
-        T value {};
-        const char * const last = text.data() + text.size();
-        const auto [ptr, ec] = std::from_chars(text.data(), last, value);
-        if (ec != std::errc {} or ptr != last) {
-            return std::unexpected(make_error_code(errc::invalid_value));
-        }
-        return value;
-    }
+    { return details::parse_from_chars<T>(text); }
 };
 
 template <cli_float_c T>
@@ -124,16 +131,7 @@ struct value_traits<T>
 {
     static constexpr std::string_view type_name() noexcept { return "FLOAT"; }
     static std::expected<T, std::error_code> parse(std::string_view text) noexcept
-    {
-        if (text.empty()) { return std::unexpected(make_error_code(errc::invalid_value)); }
-        T value {};
-        const char * const last = text.data() + text.size();
-        const auto [ptr, ec] = std::from_chars(text.data(), last, value);
-        if (ec != std::errc {} or ptr != last) {
-            return std::unexpected(make_error_code(errc::invalid_value));
-        }
-        return value;
-    }
+    { return details::parse_from_chars<T>(text); }
 };
 
 template <>

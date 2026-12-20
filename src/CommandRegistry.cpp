@@ -130,34 +130,16 @@ namespace utils {
 
 std::expected<ParseResult, ParseError> parse_argv(CommandRegistry & registry, int argc, const char * const * argv)
 {
-    if (argc <= 1 or argv == nullptr) { return registry.parse(std::span<const std::string_view> {}); }
-
-    std::array<std::byte, 2048> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::addressof(registry.getMemoryResource())};
-    std::pmr::vector<std::string_view> args {std::addressof(scratch)};
-    const auto count = static_cast<std::size_t>(argc - 1);
-    args.reserve(count);
-    for (const char * arg : std::span<const char * const> {argv + 1, count}) {
-        if (arg != nullptr) { args.emplace_back(arg); }
-        else { args.emplace_back(); }
-    }
-    return registry.parse(args);
+    return details::with_argv_views(argc, argv, registry.getMemoryResource(), [&](std::span<const std::string_view> args) {
+        return registry.parse(args);
+    });
 }
 
 std::expected<ParseResult, ParseError> parse_argv(const CommandRegistry & registry, int argc, const char * const * argv)
 {
-    if (argc <= 1 or argv == nullptr) { return registry.parse(std::span<const std::string_view> {}); }
-
-    std::array<std::byte, 2048> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
-    std::pmr::vector<std::string_view> args {std::addressof(scratch)};
-    const auto count = static_cast<std::size_t>(argc - 1);
-    args.reserve(count);
-    for (const char * arg : std::span<const char * const> {argv + 1, count}) {
-        if (arg != nullptr) { args.emplace_back(arg); }
-        else { args.emplace_back(); }
-    }
-    return registry.parse(args);
+    return details::with_argv_views(argc, argv, *std::pmr::get_default_resource(), [&](std::span<const std::string_view> args) {
+        return registry.parse(args);
+    });
 }
 
 } // namespace utils

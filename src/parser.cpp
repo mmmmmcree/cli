@@ -44,11 +44,10 @@ class ArgvSource
 {
 public:
     ArgvSource(std::span<const std::string_view> args, std::pmr::memory_resource & scratch) noexcept :
-        m_args(args), m_joined_buf(std::addressof(scratch)) {}
+        m_args(args), m_joined_buffer(std::addressof(scratch)) {}
 
     static constexpr bool k_tracks_byte_offsets = false;
 
-    bool atEnd() const noexcept { return m_index >= m_args.size(); }
     std::size_t endOffset() const noexcept { return m_args.size(); }
 
     std::optional<std::pair<std::string_view, std::size_t>> tryConsumeRestEarly(bool) { return std::nullopt; }
@@ -56,11 +55,11 @@ public:
     std::expected<std::optional<SourceToken>, ParseError> nextToken()
     {
         if (m_index >= m_args.size()) { return std::nullopt; }
-        const std::size_t idx = m_index++;
-        const std::string_view text = m_args[idx];
+        const std::size_t arg_index = m_index++;
+        const std::string_view text = m_args[arg_index];
         return SourceToken {
             .m_text = text,
-            .m_offset = idx,
+            .m_offset = arg_index,
             .m_quoted = false,
             .m_raw_starts_with_dash = text.starts_with('-'),
         };
@@ -68,14 +67,14 @@ public:
 
     std::string_view consumeRestIncludingCurrent(const SourceToken & current)
     {
-        m_joined_buf.clear();
-        for (const char ch : m_args.subspan(current.m_offset) | stdv::join_with(' ')) { m_joined_buf.push_back(ch); }
+        m_joined_buffer.clear();
+        for (const char ch : m_args.subspan(current.m_offset) | stdv::join_with(' ')) { m_joined_buffer.push_back(ch); }
         m_index = m_args.size();
-        return m_joined_buf;
+        return m_joined_buffer;
     }
 private:
     std::span<const std::string_view> m_args {};
-    std::pmr::string m_joined_buf;
+    std::pmr::string m_joined_buffer;
     std::size_t m_index = 0;
 };
 
@@ -87,23 +86,19 @@ public:
 
     static constexpr bool k_tracks_byte_offsets = true;
 
-    bool atEnd() noexcept { return m_scanner.skipWhitespace() >= m_scanner.getLine().size(); }
     std::size_t endOffset() const noexcept { return m_scanner.getLine().size(); }
 
     std::optional<std::pair<std::string_view, std::size_t>> tryConsumeRestEarly(bool end_of_options) noexcept
     {
-        const std::size_t pos = m_scanner.skipWhitespace();
+        const std::size_t start_offset = m_scanner.skipWhitespace();
         const std::string_view line = m_scanner.getLine();
-        if (pos >= line.size()) { return std::nullopt; }
-        if (not end_of_options and line[pos] == '-') { return std::nullopt; }
-        const std::string_view rest = line.substr(pos);
-        m_exhausted = true;
-        return std::pair {rest, pos};
+        if (start_offset >= line.size()) { return std::nullopt; }
+        if (not end_of_options and line[start_offset] == '-') { return std::nullopt; }
+        return std::pair {line.substr(start_offset), start_offset};
     }
 
     std::expected<std::optional<SourceToken>, ParseError> nextToken()
     {
-        if (m_exhausted) { return std::nullopt; }
         auto next = m_scanner.nextStrictToken();
         if (not next) { return std::unexpected(std::move(next.error())); }
         if (not next->has_value()) { return std::nullopt; }
@@ -116,15 +111,13 @@ public:
         };
     }
 
-    std::string_view consumeRestIncludingCurrent(const SourceToken & current) noexcept
+    std::string_view consumeRestIncludingCurrent(const SourceToken & current) const noexcept
     {
-        m_exhausted = true;
         return m_scanner.getLine().substr(current.m_offset);
     }
 private:
     LineScanner m_scanner;
     PmrToken m_last_token;
-    bool m_exhausted = false;
 };
 
 template <typename TokenSource>
@@ -159,11 +152,10 @@ public:
         }
         m_chain.push_back(k_root_command_index);
 
-        while (not m_source.atEnd()) {
-            if (auto early = this->tryCaptureRestEarly()) {
-                if (auto * err_p = std::get_if<ParseError>(&*early)) { return std::unexpected(std::move(*err_p)); }
-                break;
-            }
+        while (true) {
+            const auto early = this->tryCaptureRestEarly();
+            if (not early) { return std::unexpected(early.error()); }
+            if (*early) { break; }
 
             auto next = m_source.nextToken();
             if (not next) { return std::unexpected(this->attachPath(std::move(next.error()))); }
@@ -180,15 +172,15 @@ public:
 private:
     ParseError attachPath(ParseError err) const
     {
-        if (err.m_command_path.empty()) { err.m_command_path = m_registry.buildCommandPath(m_current_cmd); }
+        err.m_command_path = m_registry.buildCommandPath(m_current_command);
         return err;
     }
 
     ParseError makeUnknownError(errc code, std::string_view kind, std::string_view token, std::size_t offset) const
     {
         std::pmr::vector<std::string_view> candidates {std::addressof(m_scratch)};
-        if (code == errc::unknown_option) { m_registry.collectOptionNames(m_current_cmd, candidates); }
-        else { m_registry.collectCommandNames(m_current_cmd, candidates); }
+        if (code == errc::unknown_option) { m_registry.collectOptionNames(m_current_command, candidates); }
+        else { m_registry.collectCommandNames(m_current_command, candidates); }
 
         std::string message = std::format("unknown {} '{}'", kind, token);
         if (const auto suggestion = find_closest_match(token, candidates, m_scratch)) {
@@ -197,7 +189,7 @@ private:
         return ParseError {
             .m_code = make_error_code(code),
             .m_message = std::move(message),
-            .m_command_path = m_registry.buildCommandPath(m_current_cmd),
+            .m_command_path = m_registry.buildCommandPath(m_current_command),
             .m_token = std::string {token},
             .m_token_offset = offset,
         };
@@ -206,9 +198,9 @@ private:
     ParseResult makeHelpResult()
     {
         return ParseResult {
-            .m_matched_command = RegistryImpl::make_command_view(m_registry, m_current_cmd),
+            .m_matched_command = RegistryImpl::make_command_view(m_registry, m_current_command),
             .m_help_requested = true,
-            .m_help_text = format_command_help(m_registry, m_current_cmd),
+            .m_help_text = format_command_help(m_registry, m_current_command),
             .m_matched_chain = std::vector<CommandIndex> {m_chain.begin(), m_chain.end()},
             .m_matched_options = std::move(m_matched_options),
         };
@@ -233,9 +225,9 @@ private:
 
     std::optional<OptionIndex> activePositionalIndex() const noexcept
     {
-        const auto & positionals = m_registry.getCommandNode(m_current_cmd).m_positionals;
-        if (m_pos_index >= positionals.size()) { return std::nullopt; }
-        return positionals[m_pos_index];
+        const auto & positionals = m_registry.getCommandNode(m_current_command).m_positionals;
+        if (m_positional_index >= positionals.size()) { return std::nullopt; }
+        return positionals[m_positional_index];
     }
 
     void applyFlag(OptionIndex opt_idx)
@@ -249,56 +241,57 @@ private:
 
     std::optional<ParseError> applyOptionValue(OptionIndex opt_idx, std::string_view value, std::size_t offset)
     {
-        std::expected<void, ParseError> res {};
+        std::expected<void, ParseError> apply_result {};
         if (m_mutating_registry_p != nullptr) {
-            res = m_mutating_registry_p->getOptionNode(opt_idx).applyValue(value);
+            apply_result = m_mutating_registry_p->getOptionNode(opt_idx).applyValue(value);
         } else {
-            const std::size_t prior_count = this->getEntryCount(opt_idx);
-            res = m_registry.getOptionNode(opt_idx).validateValue(value, prior_count == 0u);
+            apply_result = m_registry.getOptionNode(opt_idx).validateValue(value);
         }
-        if (res) {
-            ParsedOptionEntry & entry = this->getOrCreateEntry(opt_idx);
-            ++entry.m_count;
-            entry.m_raw_values.emplace_back(value);
-            return std::nullopt;
+        if (not apply_result) {
+            ParseError err = std::move(apply_result.error());
+            err.m_command_path = m_registry.buildCommandPath(m_current_command);
+            err.m_token.assign(value);
+            err.m_token_offset = offset;
+            return err;
         }
-        ParseError err = std::move(res.error());
-        err.m_command_path = m_registry.buildCommandPath(m_current_cmd);
-        err.m_token.assign(value);
-        err.m_token_offset = offset;
-        return err;
+        ParsedOptionEntry & entry = this->getOrCreateEntry(opt_idx);
+        ++entry.m_count;
+        entry.m_raw_values.emplace_back(value);
+        return std::nullopt;
     }
 
-    std::optional<StepOutcome> tryCaptureRestEarly()
+    std::expected<bool, ParseError> tryCaptureRestEarly()
     {
         const std::optional<OptionIndex> pos_idx = this->activePositionalIndex();
-        if (not pos_idx.has_value() or not m_registry.getOptionNode(*pos_idx).m_rest_of_line) { return std::nullopt; }
-        const CommandNode & cmd = m_registry.getCommandNode(m_current_cmd);
-        const bool subcmd_slot_open = not m_end_of_options and m_pos_index == 0u and not cmd.m_subcommands.empty();
-        if (subcmd_slot_open) { return std::nullopt; }
+        if (not pos_idx.has_value() or not m_registry.getOptionNode(*pos_idx).m_rest_of_line) { return false; }
+        const CommandNode & cmd = m_registry.getCommandNode(m_current_command);
+        const bool subcmd_slot_open = not m_end_of_options and m_positional_index == 0u and not cmd.m_subcommands.empty();
+        if (subcmd_slot_open) { return false; }
 
-        auto rest = m_source.tryConsumeRestEarly(m_end_of_options);
-        if (not rest) { return std::nullopt; }
-        if (auto err = this->applyOptionValue(*pos_idx, rest->first, rest->second)) { return StepOutcome {std::move(*err)}; }
-        return StepOutcome {ContinueStep {}};
+        const auto rest = m_source.tryConsumeRestEarly(m_end_of_options);
+        if (not rest) { return false; }
+        if (auto err = this->applyOptionValue(*pos_idx, rest->first, rest->second)) {
+            return std::unexpected(std::move(*err));
+        }
+        return true;
     }
 
-    StepOutcome processToken(const SourceToken & tok)
+    StepOutcome processToken(const SourceToken & token)
     {
-        if (not m_end_of_options and tok.m_raw_starts_with_dash) {
-            if (tok.m_text == "--" and not tok.m_quoted) {
+        if (not m_end_of_options and token.m_raw_starts_with_dash) {
+            if (token.m_text == "--" and not token.m_quoted) {
                 m_end_of_options = true;
                 return ContinueStep {};
             }
-            if (tok.m_text.starts_with("--") and tok.m_text.size() > 2u) { return this->processLongOption(tok); }
-            if (tok.m_text.size() >= 2u and not this->shouldTreatAsNegativePositional(tok.m_text)) {
-                return this->processShortOption(tok);
+            if (token.m_text.starts_with("--") and token.m_text.size() > 2u) { return this->processLongOption(token); }
+            if (token.m_text.size() >= 2u and not this->shouldTreatAsNegativePositional(token.m_text)) {
+                return this->processShortOption(token);
             }
         }
 
-        if (this->tryEnterSubcommand(tok)) { return ContinueStep {}; }
-        if (this->isUnknownSubcommandPosition()) { return this->makeUnknownError(errc::unknown_command, "command", tok.m_text, tok.m_offset); }
-        return this->processPositional(tok);
+        if (this->tryEnterSubcommand(token)) { return ContinueStep {}; }
+        if (this->isUnknownSubcommandPosition()) { return this->makeUnknownError(errc::unknown_command, "command", token.m_text, token.m_offset); }
+        return this->processPositional(token);
     }
 
     bool shouldTreatAsNegativePositional(std::string_view text) const noexcept
@@ -306,90 +299,93 @@ private:
         if (not this->activePositionalIndex().has_value() or not is_negative_number(text)) { return false; }
         const std::array<char, 2> short_buf {'-', text[1]};
         const std::string_view short_name {short_buf.data(), short_buf.size()};
-        return not m_registry.matchesHelpFlag(m_current_cmd, short_name)
-            and not m_registry.findOptionIndex(m_current_cmd, short_name).has_value();
+        return not m_registry.matchesHelpFlag(m_current_command, short_name)
+            and not m_registry.findOptionIndex(m_current_command, short_name).has_value();
     }
 
-    bool tryEnterSubcommand(const SourceToken & tok) noexcept
+    bool tryEnterSubcommand(const SourceToken & token) noexcept
     {
-        if (m_end_of_options or m_pos_index != 0u) { return false; }
-        const std::optional<CommandIndex> sub_idx = m_registry.findSubcommandIndex(m_current_cmd, tok.m_text);
+        if (m_end_of_options or m_positional_index != 0u) { return false; }
+        const std::optional<CommandIndex> sub_idx = m_registry.findSubcommandIndex(m_current_command, token.m_text);
         if (not sub_idx.has_value()) { return false; }
         if (m_mutating_registry_p != nullptr) {
             m_mutating_registry_p->getCommandNode(*sub_idx).m_matched = true;
         }
-        m_current_cmd = *sub_idx;
+        m_current_command = *sub_idx;
         m_chain.push_back(*sub_idx);
-        m_pos_index = 0u;
         return true;
     }
 
     bool isUnknownSubcommandPosition() const noexcept
     {
-        const CommandNode & cmd = m_registry.getCommandNode(m_current_cmd);
-        return not m_end_of_options and m_pos_index == 0u and not cmd.m_subcommands.empty() and cmd.m_positionals.empty();
+        const CommandNode & cmd = m_registry.getCommandNode(m_current_command);
+        return not m_end_of_options and m_positional_index == 0u and not cmd.m_subcommands.empty() and cmd.m_positionals.empty();
     }
 
-    StepOutcome processLongOption(const SourceToken & tok)
+    StepOutcome processLongOption(const SourceToken & token)
     {
-        const std::size_t eq_pos = tok.m_text.find('=');
-        const bool has_inline = (eq_pos != std::string_view::npos);
-        std::string_view opt_name = tok.m_text;
-        if (has_inline) { opt_name = tok.m_text.substr(0u, eq_pos); }
+        const std::size_t equals_offset = token.m_text.find('=');
+        const bool has_inline = (equals_offset != std::string_view::npos);
+        const std::string_view opt_name = token.m_text.substr(0u, equals_offset);
 
-        if (m_registry.matchesHelpFlag(m_current_cmd, opt_name)) {
-            if (has_inline) { return this->makeUnexpectedValueError("option", opt_name, tok.m_text, tok.m_offset); }
+        if (m_registry.matchesHelpFlag(m_current_command, opt_name)) {
+            if (has_inline) { return this->makeUnexpectedValueError("option", opt_name, token.m_text, token.m_offset); }
             return this->makeHelpResult();
         }
 
-        const std::optional<OptionIndex> opt_idx = m_registry.findOptionIndex(m_current_cmd, opt_name);
-        if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", opt_name, tok.m_offset); }
+        const std::optional<OptionIndex> opt_idx = m_registry.findOptionIndex(m_current_command, opt_name);
+        if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", opt_name, token.m_offset); }
 
         const OptionNode & opt = m_registry.getOptionNode(*opt_idx);
         if (opt.m_kind == CommandOptionKind::eFlag) {
-            if (has_inline) { return this->makeUnexpectedValueError("flag", opt_name, tok.m_text, tok.m_offset); }
+            if (has_inline) { return this->makeUnexpectedValueError("flag", opt_name, token.m_text, token.m_offset); }
             this->applyFlag(*opt_idx);
             return ContinueStep {};
         }
 
         if (has_inline) {
-            const std::size_t val_offset = tok.m_offset + static_cast<std::size_t>(TokenSource::k_tracks_byte_offsets) * (eq_pos + 1u);
-            if (auto err = this->applyOptionValue(*opt_idx, tok.m_text.substr(eq_pos + 1u), val_offset)) { return std::move(*err); }
+            std::size_t value_offset = token.m_offset;
+            if constexpr (TokenSource::k_tracks_byte_offsets) { value_offset += equals_offset + 1u; }
+            if (auto err = this->applyOptionValue(*opt_idx, token.m_text.substr(equals_offset + 1u), value_offset)) {
+                return std::move(*err);
+            }
             return ContinueStep {};
         }
-        return this->consumeNextValueForOption(*opt_idx, opt_name, tok.m_offset);
+        return this->consumeNextValueForOption(*opt_idx, opt_name, token.m_offset);
     }
 
-    StepOutcome processShortOption(const SourceToken & tok)
+    StepOutcome processShortOption(const SourceToken & token)
     {
-        for (std::size_t j = 1u; j < tok.m_text.size(); ++j) {
-            const std::array<char, 2> short_buf {'-', tok.m_text[j]};
+        for (std::size_t char_index = 1u; char_index < token.m_text.size(); ++char_index) {
+            const std::array<char, 2> short_buf {'-', token.m_text[char_index]};
             const std::string_view short_name {short_buf.data(), short_buf.size()};
-            const bool next_is_eq = (j + 1u < tok.m_text.size() and tok.m_text[j + 1u] == '=');
+            const bool next_is_eq = (char_index + 1u < token.m_text.size() and token.m_text[char_index + 1u] == '=');
 
-            if (m_registry.matchesHelpFlag(m_current_cmd, short_name)) {
-                if (next_is_eq) { return this->makeUnexpectedValueError("option", short_name, tok.m_text, tok.m_offset); }
+            if (m_registry.matchesHelpFlag(m_current_command, short_name)) {
+                if (next_is_eq) { return this->makeUnexpectedValueError("option", short_name, token.m_text, token.m_offset); }
                 return this->makeHelpResult();
             }
 
-            const std::optional<OptionIndex> opt_idx = m_registry.findOptionIndex(m_current_cmd, short_name);
-            if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", short_name, tok.m_offset); }
+            const std::optional<OptionIndex> opt_idx = m_registry.findOptionIndex(m_current_command, short_name);
+            if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", short_name, token.m_offset); }
 
             const OptionNode & opt = m_registry.getOptionNode(*opt_idx);
             if (opt.m_kind == CommandOptionKind::eFlag) {
-                if (next_is_eq) { return this->makeUnexpectedValueError("flag", short_name, tok.m_text, tok.m_offset); }
+                if (next_is_eq) { return this->makeUnexpectedValueError("flag", short_name, token.m_text, token.m_offset); }
                 this->applyFlag(*opt_idx);
                 continue;
             }
 
-            if (j + 1u < tok.m_text.size()) {
-                const std::size_t skip = static_cast<std::size_t>(next_is_eq);
-                const std::string_view attached = tok.m_text.substr(j + 1u + skip);
-                const std::size_t val_offset = tok.m_offset + static_cast<std::size_t>(TokenSource::k_tracks_byte_offsets) * (j + 1u + skip);
-                if (auto err = this->applyOptionValue(*opt_idx, attached, val_offset)) { return std::move(*err); }
+            if (char_index + 1u < token.m_text.size()) {
+                std::size_t value_start = char_index + 1u;
+                if (next_is_eq) { ++value_start; }
+                const std::string_view attached = token.m_text.substr(value_start);
+                std::size_t value_offset = token.m_offset;
+                if constexpr (TokenSource::k_tracks_byte_offsets) { value_offset += value_start; }
+                if (auto err = this->applyOptionValue(*opt_idx, attached, value_offset)) { return std::move(*err); }
                 return ContinueStep {};
             }
-            return this->consumeNextValueForOption(*opt_idx, short_name, tok.m_offset);
+            return this->consumeNextValueForOption(*opt_idx, short_name, token.m_offset);
         }
         return ContinueStep {};
     }
@@ -402,7 +398,7 @@ private:
             return ParseError {
                 .m_code = make_error_code(errc::missing_option_value),
                 .m_message = std::format("option '{}' requires a value", opt_name),
-                .m_command_path = m_registry.buildCommandPath(m_current_cmd),
+                .m_command_path = m_registry.buildCommandPath(m_current_command),
                 .m_token = std::string {opt_name},
                 .m_token_offset = opt_offset,
             };
@@ -411,25 +407,25 @@ private:
         return ContinueStep {};
     }
 
-    StepOutcome processPositional(const SourceToken & tok)
+    StepOutcome processPositional(const SourceToken & token)
     {
         const std::optional<OptionIndex> pos_idx = this->activePositionalIndex();
         if (not pos_idx.has_value()) {
             return ParseError {
                 .m_code = make_error_code(errc::unexpected_positional),
-                .m_message = std::format("unexpected positional argument '{}'", tok.m_text),
-                .m_command_path = m_registry.buildCommandPath(m_current_cmd),
-                .m_token = std::string {tok.m_text},
-                .m_token_offset = tok.m_offset,
+                .m_message = std::format("unexpected positional argument '{}'", token.m_text),
+                .m_command_path = m_registry.buildCommandPath(m_current_command),
+                .m_token = std::string {token.m_text},
+                .m_token_offset = token.m_offset,
             };
         }
 
-        const OptionNode & pos = m_registry.getOptionNode(*pos_idx);
-        std::string_view value = tok.m_text;
-        if (pos.m_rest_of_line) { value = m_source.consumeRestIncludingCurrent(tok); }
-        if (auto err = this->applyOptionValue(*pos_idx, value, tok.m_offset)) { return std::move(*err); }
-        m_pos_index += static_cast<std::size_t>(not pos.m_multi_value);
-        m_finished = pos.m_rest_of_line;
+        const OptionNode & positional = m_registry.getOptionNode(*pos_idx);
+        std::string_view value = token.m_text;
+        if (positional.m_rest_of_line) { value = m_source.consumeRestIncludingCurrent(token); }
+        if (auto err = this->applyOptionValue(*pos_idx, value, token.m_offset)) { return std::move(*err); }
+        if (not positional.m_multi_value) { ++m_positional_index; }
+        m_finished = positional.m_rest_of_line;
         return ContinueStep {};
     }
 
@@ -439,7 +435,7 @@ private:
         return ParseError {
             .m_code = make_error_code(errc::unexpected_option_value),
             .m_message = std::format("{} '{}' does not accept a value", kind, opt_name),
-            .m_command_path = m_registry.buildCommandPath(m_current_cmd),
+            .m_command_path = m_registry.buildCommandPath(m_current_command),
             .m_token = std::string {full_token},
             .m_token_offset = offset,
         };
@@ -464,31 +460,31 @@ private:
             }
         }
 
-        const CommandNode & leaf = m_registry.getCommandNode(m_current_cmd);
+        const CommandNode & leaf = m_registry.getCommandNode(m_current_command);
         if (leaf.m_require_subcommand) {
             return std::unexpected(ParseError {
                 .m_code = make_error_code(errc::missing_required),
                 .m_message = "a subcommand is required",
-                .m_command_path = m_registry.buildCommandPath(m_current_cmd),
+                .m_command_path = m_registry.buildCommandPath(m_current_command),
                 .m_token_offset = end_offset,
             });
         }
 
         for (const OptionIndex pos_idx : leaf.m_positionals) {
-            const OptionNode & pos = m_registry.getOptionNode(pos_idx);
-            if (pos.m_required and this->getEntryCount(pos_idx) == 0u) {
+            const OptionNode & positional = m_registry.getOptionNode(pos_idx);
+            if (positional.m_required and this->getEntryCount(pos_idx) == 0u) {
                 return std::unexpected(ParseError {
                     .m_code = make_error_code(errc::missing_required),
-                    .m_message = std::format("missing required positional argument '{}'", pos.getPrimaryName()),
-                    .m_command_path = m_registry.buildCommandPath(m_current_cmd),
-                    .m_token = std::string {pos.getPrimaryName()},
+                    .m_message = std::format("missing required positional argument '{}'", positional.getPrimaryName()),
+                    .m_command_path = m_registry.buildCommandPath(m_current_command),
+                    .m_token = std::string {positional.getPrimaryName()},
                     .m_token_offset = end_offset,
                 });
             }
         }
 
         ParseResult result {
-            .m_matched_command = RegistryImpl::make_command_view(m_registry, m_current_cmd),
+            .m_matched_command = RegistryImpl::make_command_view(m_registry, m_current_command),
             .m_help_requested = false,
             .m_help_text = {},
             .m_matched_chain = std::vector<CommandIndex> {m_chain.begin(), m_chain.end()},
@@ -498,11 +494,11 @@ private:
         for (const CommandIndex cmd_idx : result.m_matched_chain) {
             const CommandNode & cmd = m_registry.getCommandNode(cmd_idx);
             if (not cmd.m_callback) { continue; }
-            auto res = cmd.m_callback(result, m_context);
-            if (not res) {
+            auto callback_result = cmd.m_callback(result, m_context);
+            if (not callback_result) {
                 return std::unexpected(ParseError {
                     .m_code = make_error_code(errc::validation_failed),
-                    .m_message = std::move(res.error()),
+                    .m_message = std::move(callback_result.error()),
                     .m_command_path = m_registry.buildCommandPath(cmd_idx),
                     .m_token_offset = end_offset,
                 });
@@ -519,50 +515,41 @@ private:
     ContextRef m_context {};
     std::pmr::vector<CommandIndex> m_chain;
     std::vector<ParsedOptionEntry> m_matched_options {};
-    CommandIndex m_current_cmd = k_root_command_index;
-    std::size_t m_pos_index = 0;
+    CommandIndex m_current_command = k_root_command_index;
+    std::size_t m_positional_index = 0;
     bool m_end_of_options = false;
     bool m_finished = false;
 };
 
+template <typename Source, typename Input>
+std::expected<ParseResult, ParseError> run_parser(
+    const RegistryImpl & registry,
+    RegistryImpl * mutating_registry_p,
+    std::pmr::memory_resource & upstream,
+    Input input,
+    ContextRef context = {})
+{
+    std::array<std::byte, config::k_default_scratch_bytes> stack_buffer {};
+    std::pmr::monotonic_buffer_resource scratch {stack_buffer.data(), stack_buffer.size(), std::addressof(upstream)};
+    Source source {input, scratch};
+    ParserEngine engine {registry, mutating_registry_p, source, scratch, context};
+    return engine.run();
+}
+
 } // namespace
 
 std::expected<ParseResult, ParseError> parse_args(RegistryImpl & registry, std::span<const std::string_view> args)
-{
-    std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::addressof(registry.getMemoryResource())};
-    ArgvSource source {args, scratch};
-    ParserEngine engine {registry, std::addressof(registry), source, scratch};
-    return engine.run();
-}
+{ return run_parser<ArgvSource>(registry, std::addressof(registry), registry.getMemoryResource(), args); }
 
 std::expected<ParseResult, ParseError> parse_line(RegistryImpl & registry, std::string_view line)
-{
-    std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::addressof(registry.getMemoryResource())};
-    LineSource source {line, scratch};
-    ParserEngine engine {registry, std::addressof(registry), source, scratch};
-    return engine.run();
-}
+{ return run_parser<LineSource>(registry, std::addressof(registry), registry.getMemoryResource(), line); }
 
 std::expected<ParseResult, ParseError> parse_args_const(
     const RegistryImpl & registry, std::span<const std::string_view> args, ContextRef context)
-{
-    std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
-    ArgvSource source {args, scratch};
-    ParserEngine engine {registry, nullptr, source, scratch, context};
-    return engine.run();
-}
+{ return run_parser<ArgvSource>(registry, nullptr, *std::pmr::get_default_resource(), args, context); }
 
 std::expected<ParseResult, ParseError> parse_line_const(
     const RegistryImpl & registry, std::string_view line, ContextRef context)
-{
-    std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
-    LineSource source {line, scratch};
-    ParserEngine engine {registry, nullptr, source, scratch, context};
-    return engine.run();
-}
+{ return run_parser<LineSource>(registry, nullptr, *std::pmr::get_default_resource(), line, context); }
 
 } // namespace lcf::cli::details

@@ -32,7 +32,6 @@ struct ValueParser<T>
 {
     static std::optional<T> parse(std::span<const std::string> raw_values)
     {
-        if (raw_values.empty()) { return std::nullopt; }
         auto parsed = utils::value_traits<T>::parse(raw_values.back());
         if (not parsed) { return std::nullopt; }
         return std::move(*parsed);
@@ -44,7 +43,6 @@ struct ValueParser<std::optional<Inner>>
 {
     static std::optional<std::optional<Inner>> parse(std::span<const std::string> raw_values)
     {
-        if (raw_values.empty()) { return std::nullopt; }
         auto parsed = utils::value_traits<Inner>::parse(raw_values.back());
         if (not parsed) { return std::nullopt; }
         return std::optional<Inner> {std::move(*parsed)};
@@ -56,7 +54,6 @@ struct ValueParser<std::vector<Elem, Alloc>>
 {
     static std::optional<std::vector<Elem, Alloc>> parse(std::span<const std::string> raw_values)
     {
-        if (raw_values.empty()) { return std::nullopt; }
         std::vector<Elem, Alloc> values {};
         values.reserve(raw_values.size());
         for (const std::string & raw : raw_values) {
@@ -87,13 +84,13 @@ template <default_slot_copyable_c T>
 std::vector<T> read_default_values(const DefaultSlotBase * slot_p)
 {
     if (slot_p == nullptr) { return {}; }
-    if (const void * vec_p = slot_p->getValuePtr(typeid(std::vector<T>)); vec_p != nullptr) {
-        return *static_cast<const std::vector<T> *>(vec_p);
+    if (const void * values_p = slot_p->getValuePtr(typeid(std::vector<T>)); values_p != nullptr) {
+        return *static_cast<const std::vector<T> *>(values_p);
     }
-    const void * val_p = slot_p->getValuePtr(typeid(T));
-    if (val_p == nullptr) { return {}; }
+    const void * value_p = slot_p->getValuePtr(typeid(T));
+    if (value_p == nullptr) { return {}; }
     std::vector<T> values {};
-    values.push_back(*static_cast<const T *>(val_p));
+    values.push_back(*static_cast<const T *>(value_p));
     return values;
 }
 

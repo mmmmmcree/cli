@@ -99,7 +99,7 @@ std::string join_choice_values(std::span<const details::ChoiceEntry> choices)
     return joined;
 }
 
-bool validate_option_node(const void * node_p, std::string_view value, ParseError & out_error)
+std::optional<ParseError> validate_option_node(const void * node_p, std::string_view value)
 {
     const auto & node = *static_cast<const details::OptionNode *>(node_p);
     if (not node.m_choices.empty()) {
@@ -107,26 +107,24 @@ bool validate_option_node(const void * node_p, std::string_view value, ParseErro
             return entry.m_value == value;
         });
         if (not matched) {
-            out_error = ParseError {
+            return ParseError {
                 .m_code = make_error_code(errc::validation_failed),
                 .m_message = std::format(
                     "invalid value '{}' for '{}'; expected one of: {}",
                     value, node.getPrimaryName(), join_choice_values(node.m_choices)),
             };
-            return false;
         }
     }
     if (node.m_validator_fn) {
-        auto result = node.m_validator_fn(value);
-        if (not result) {
-            out_error = ParseError {
+        auto callback_result = node.m_validator_fn(value);
+        if (not callback_result) {
+            return ParseError {
                 .m_code = make_error_code(errc::validation_failed),
-                .m_message = std::move(result.error()),
+                .m_message = std::move(callback_result.error()),
             };
-            return false;
         }
     }
-    return true;
+    return std::nullopt;
 }
 
 ParseError format_apply_error(const details::OptionNode & node, std::string_view raw_value, ParseError err)
@@ -182,39 +180,27 @@ void OptionNode::applyFlag() noexcept
     ++m_count;
 }
 
+std::expected<void, ParseError> OptionNode::invokeApply(void * target_p, std::string_view raw_value, bool first_match) const
+{
+    auto apply_result = m_apply_f(target_p, raw_value, first_match, this, &validate_option_node);
+    if (not apply_result) {
+        return std::unexpected(format_apply_error(*this, raw_value, std::move(apply_result.error())));
+    }
+    return {};
+}
+
 std::expected<void, ParseError> OptionNode::applyValue(std::string_view raw_value)
 {
-    if (m_apply_f == nullptr) {
-        return std::unexpected(ParseError {
-            .m_code = make_error_code(errc::invalid_spec),
-            .m_message = "option has no value parser",
-        });
+    if (auto apply_result = this->invokeApply(m_target_p, raw_value, m_count == 0u); not apply_result) {
+        return apply_result;
     }
-
-    auto result = m_apply_f(m_target_p, raw_value, m_count == 0u, this, &validate_option_node);
-    if (not result) {
-        return std::unexpected(format_apply_error(*this, raw_value, std::move(result.error())));
-    }
-
     ++m_count;
     return {};
 }
 
-std::expected<void, ParseError> OptionNode::validateValue(std::string_view raw_value, bool first_match) const
+std::expected<void, ParseError> OptionNode::validateValue(std::string_view raw_value) const
 {
-    if (m_apply_f == nullptr) {
-        return std::unexpected(ParseError {
-            .m_code = make_error_code(errc::invalid_spec),
-            .m_message = "option has no value parser",
-        });
-    }
-
-    auto result = m_apply_f(nullptr, raw_value, first_match, this, &validate_option_node);
-    if (not result) {
-        return std::unexpected(format_apply_error(*this, raw_value, std::move(result.error())));
-    }
-
-    return {};
+    return this->invokeApply(nullptr, raw_value, false);
 }
 
 void OptionNode::collectCompletions(
@@ -268,11 +254,11 @@ CommandIndex RegistryImpl::addSubcommandNode(CommandIndex parent_index, std::str
     child.m_description.assign(description);
     child.m_parent_index = parent_index;
 
-    const CommandNode & parent = this->getCommandNode(parent_index);
+    CommandNode & parent = this->getCommandNode(parent_index);
     child.m_help_flag_names = parent.m_help_flag_names;
     child.m_help_flag_description = parent.m_help_flag_description;
 
-    auto & subcommands = this->getCommandNode(parent_index).m_subcommands;
+    auto & subcommands = parent.m_subcommands;
     subcommands.reserve(subcommands.size() + 1u);
     const CommandIndex index {static_cast<std::uint32_t>(m_commands.size())};
     m_commands.push_back(std::move(child));
@@ -305,80 +291,57 @@ void RegistryImpl::addCommandAlias(CommandIndex cmd_index, std::string_view alia
 
 OptionIndex RegistryImpl::addFlagNode(CommandIndex cmd_index, std::string_view names, bool * target_p, std::string_view description)
 {
-    auto parsed = parse_name_spec(names, false, *m_resource_p);
-    std::optional<ParseError> pending_error {};
-    if (not parsed and not m_registration_error.has_value()) {
-        ParseError err = std::move(parsed.error());
-        if (err.m_command_path.empty()) { err.m_command_path = this->buildCommandPath(cmd_index); }
-        pending_error = std::move(err);
-    }
-
-    OptionNode opt {m_resource_p};
-    opt.m_kind = CommandOptionKind::eFlag;
-    opt.m_description.assign(description);
-    opt.m_target_p = target_p;
-    if (parsed) { opt.m_names = std::move(*parsed); }
-
-    auto & options = this->getCommandNode(cmd_index).m_options;
-    options.reserve(options.size() + 1u);
-    if (target_p != nullptr) { opt.m_reset_slot_uh = allocate_reset_slot(*m_resource_p, *target_p); }
-
-    const OptionIndex index {static_cast<std::uint32_t>(m_options.size())};
-    m_options.push_back(std::move(opt));
-    options.push_back(index);
-    if (pending_error.has_value()) { m_registration_error = std::move(*pending_error); }
-    m_spec_dirty = true;
-    return index;
+    reset_slot_handle_t reset_slot_uh {};
+    if (target_p != nullptr) { reset_slot_uh = allocate_reset_slot(*m_resource_p, *target_p); }
+    return this->addBoundOptionNode(cmd_index, ValueBindingDesc {
+        .m_names = names,
+        .m_description = description,
+        .m_target_p = target_p,
+        .m_reset_slot_uh = std::move(reset_slot_uh),
+        .m_kind = CommandOptionKind::eFlag,
+    });
 }
 
 OptionIndex RegistryImpl::addBoundOptionNode(CommandIndex cmd_index, ValueBindingDesc && desc)
 {
     const bool is_positional = (desc.m_kind == CommandOptionKind::ePositional);
     auto parsed = parse_name_spec(desc.m_names, is_positional, *m_resource_p);
-    std::optional<ParseError> pending_error {};
-    if (not parsed and not m_registration_error.has_value()) {
-        ParseError err = std::move(parsed.error());
-        if (err.m_command_path.empty()) { err.m_command_path = this->buildCommandPath(cmd_index); }
-        pending_error = std::move(err);
-    }
+    if (not parsed) { this->recordRegistrationError(cmd_index, std::move(parsed.error())); }
 
-    OptionNode opt {m_resource_p};
-    opt.m_kind = desc.m_kind;
-    opt.m_description.assign(desc.m_description);
-    opt.m_value_name.assign(desc.m_value_name);
-    opt.m_default_text.assign(desc.m_default_text);
-    opt.m_multi_value = desc.m_multi_value;
-    if (parsed) { opt.m_names = std::move(*parsed); }
+    OptionNode option {m_resource_p};
+    option.m_kind = desc.m_kind;
+    option.m_description.assign(desc.m_description);
+    option.m_value_name.assign(desc.m_value_name);
+    option.m_default_text.assign(desc.m_default_text);
+    option.m_multi_value = desc.m_multi_value;
+    if (parsed) { option.m_names = std::move(*parsed); }
 
     CommandNode & cmd = this->getCommandNode(cmd_index);
-    auto & target_list = cmd.m_options;
-    auto * list_p = std::addressof(target_list);
-    if (is_positional) { list_p = std::addressof(cmd.m_positionals); }
-    list_p->reserve(list_p->size() + 1u);
+    auto * target_list_p = std::addressof(cmd.m_options);
+    if (is_positional) { target_list_p = std::addressof(cmd.m_positionals); }
+    target_list_p->reserve(target_list_p->size() + 1u);
 
-    opt.m_target_p = desc.m_target_p;
-    opt.m_apply_f = desc.m_apply_f;
-    opt.m_reset_slot_uh = std::move(desc.m_reset_slot_uh);
-    opt.m_default_slot_uh = std::move(desc.m_default_slot_uh);
+    option.m_target_p = desc.m_target_p;
+    option.m_apply_f = desc.m_apply_f;
+    option.m_reset_slot_uh = std::move(desc.m_reset_slot_uh);
+    option.m_default_slot_uh = std::move(desc.m_default_slot_uh);
 
     const OptionIndex index {static_cast<std::uint32_t>(m_options.size())};
-    m_options.push_back(std::move(opt));
-    list_p->push_back(index);
-    if (pending_error.has_value()) { m_registration_error = std::move(*pending_error); }
+    m_options.push_back(std::move(option));
+    target_list_p->push_back(index);
     m_spec_dirty = true;
     return index;
 }
 
 void RegistryImpl::setCommandHelpFlag(CommandIndex cmd_index, std::string_view names, std::string_view description)
 {
-    m_spec_dirty = true;
-    CommandNode & cmd = this->getCommandNode(cmd_index);
     if (trim_ascii_space(names).empty()) {
-        cmd.m_help_flag_names.clear();
-        cmd.m_help_flag_description.clear();
+        this->disableCommandHelpFlag(cmd_index);
         return;
     }
 
+    m_spec_dirty = true;
+    CommandNode & cmd = this->getCommandNode(cmd_index);
     auto parsed = parse_name_spec(names, false, *m_resource_p);
     if (not parsed) {
         this->recordRegistrationError(cmd_index, std::move(parsed.error()));
@@ -536,42 +499,44 @@ std::optional<ParseError> RegistryImpl::validateCommandRecursive(CommandIndex cm
     seen.clear();
     const std::size_t pos_count = cmd.m_positionals.size();
     for (std::size_t i = 0u; i < pos_count; ++i) {
-        const OptionNode & pos = this->getOptionNode(cmd.m_positionals[i]);
+        const OptionNode & positional = this->getOptionNode(cmd.m_positionals[i]);
         const bool is_last = (i + 1u == pos_count);
-        if (pos.m_multi_value and pos.m_rest_of_line) {
+        if (positional.m_multi_value and positional.m_rest_of_line) {
             return ParseError {
                 .m_code = make_error_code(errc::invalid_spec),
                 .m_message = "setRestOfLine(true) cannot be combined with a variadic positional argument",
                 .m_command_path = this->buildCommandPath(cmd_index),
-                .m_token = std::string {pos.getPrimaryName()},
+                .m_token = std::string {positional.getPrimaryName()},
             };
         }
-        if (pos.m_rest_of_line and not is_last) {
+        if (positional.m_rest_of_line and not is_last) {
             return ParseError {
                 .m_code = make_error_code(errc::invalid_spec),
                 .m_message = "setRestOfLine(true) is only valid for the last positional argument",
                 .m_command_path = this->buildCommandPath(cmd_index),
-                .m_token = std::string {pos.getPrimaryName()},
+                .m_token = std::string {positional.getPrimaryName()},
             };
         }
-        if (pos.m_multi_value and not is_last) {
+        if (positional.m_multi_value and not is_last) {
             return ParseError {
                 .m_code = make_error_code(errc::invalid_spec),
                 .m_message = "variadic positional argument must be the last positional argument",
                 .m_command_path = this->buildCommandPath(cmd_index),
-                .m_token = std::string {pos.getPrimaryName()},
+                .m_token = std::string {positional.getPrimaryName()},
             };
         }
-        const std::string_view primary = pos.getPrimaryName();
-        if (not primary.empty() and stdr::contains(seen, primary)) {
-            return ParseError {
-                .m_code = make_error_code(errc::duplicate_name),
-                .m_message = std::format("duplicate positional name '{}'", primary),
-                .m_command_path = this->buildCommandPath(cmd_index),
-                .m_token = std::string {primary},
-            };
+        const std::string_view primary = positional.getPrimaryName();
+        if (not primary.empty()) {
+            if (stdr::contains(seen, primary)) {
+                return ParseError {
+                    .m_code = make_error_code(errc::duplicate_name),
+                    .m_message = std::format("duplicate positional name '{}'", primary),
+                    .m_command_path = this->buildCommandPath(cmd_index),
+                    .m_token = std::string {primary},
+                };
+            }
+            seen.push_back(primary);
         }
-        if (not primary.empty()) { seen.push_back(primary); }
     }
 
     seen.clear();

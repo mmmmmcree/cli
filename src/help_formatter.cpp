@@ -55,7 +55,6 @@ std::pmr::string format_option_details(const OptionNode & opt, std::pmr::memory_
 {
     std::pmr::string out {opt.m_description, std::addressof(scratch)};
     auto append_tag = [&](std::string_view tag) {
-        if (tag.empty()) { return; }
         if (not out.empty()) { out.push_back(' '); }
         out.append(tag);
     };

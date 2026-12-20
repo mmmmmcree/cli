@@ -111,7 +111,6 @@ std::pmr::memory_resource & Command::getMemoryResource() const noexcept
 
 CommandOption Command::addOptionNode(details::ValueBindingDesc && desc)
 {
-    if (not *this) { return {}; }
     return CommandOption {m_registry_bh, m_registry_bh->addBoundOptionNode(m_index, std::move(desc))};
 }
 
@@ -146,22 +145,13 @@ Command & Command::disableHelpFlag() noexcept
 }
 
 std::string_view Command::getName() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getCommandNode(m_index).m_name;
-}
+{ return CommandView {*this}.getName(); }
 
 std::string_view Command::getDescription() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getCommandNode(m_index).m_description;
-}
+{ return CommandView {*this}.getDescription(); }
 
 std::string Command::buildCommandPath() const
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->buildCommandPath(m_index);
-}
+{ return CommandView {*this}.buildCommandPath(); }
 
 Command Command::getParent() noexcept
 {
@@ -172,7 +162,7 @@ Command Command::getParent() noexcept
 }
 
 bool Command::isSubcommandRequired() const noexcept
-{ return *this and m_registry_bh->getCommandNode(m_index).m_require_subcommand; }
+{ return CommandView {*this}.isSubcommandRequired(); }
 
 bool Command::isMatched() const noexcept
 { return *this and m_registry_bh->getCommandNode(m_index).m_matched; }

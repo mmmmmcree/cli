@@ -25,16 +25,6 @@ inline constexpr bool is_nullable_callable_v =
     or std::is_member_pointer_v<std::remove_cvref_t<F>>
     or is_std_function<std::remove_cvref_t<F>>::value;
 
-template <typename F>
-constexpr bool is_empty_callable([[maybe_unused]] const F & cb) noexcept
-{
-    if constexpr (is_nullable_callable_v<F>) {
-        return not static_cast<bool>(cb);
-    } else {
-        return false;
-    }
-}
-
 template <typename R>
 concept callback_return_c = std::same_as<R, void> or std::convertible_to<R, std::expected<void, std::string>>;
 
@@ -54,13 +44,13 @@ concept context_callback_c = (not std::is_reference_v<Ctx>)
         or ((not std::invocable<std::decay_t<F> &, const ParseResult &, Ctx &>) and callback_with_args_c<F, Ctx &>));
 
 template <typename Fn, typename... Args>
-std::expected<void, std::string> invoke_callback(Fn & fn, Args &&... args)
+std::expected<void, std::string> invoke_callback(Fn & callable, Args &&... args)
 {
     if constexpr (std::same_as<std::invoke_result_t<Fn &, Args...>, void>) {
-        std::invoke(fn, std::forward<Args>(args)...);
+        std::invoke(callable, std::forward<Args>(args)...);
         return {};
     } else {
-        return std::invoke(fn, std::forward<Args>(args)...);
+        return std::invoke(callable, std::forward<Args>(args)...);
     }
 }
 
@@ -68,15 +58,15 @@ template <typename F>
 parse_callback_t wrap_callback(F && callback)
 {
     if constexpr (is_nullable_callable_v<F>) {
-        if (is_empty_callable(callback)) { return {}; }
+        if (not callback) { return {}; }
     }
     using Fn = std::decay_t<F>;
-    return [fn = Fn {std::forward<F>(callback)}](
+    return [callable = Fn {std::forward<F>(callback)}](
         [[maybe_unused]] const ParseResult & result, ContextRef) mutable -> std::expected<void, std::string> {
         if constexpr (std::invocable<Fn &>) {
-            return invoke_callback(fn);
+            return invoke_callback(callable);
         } else {
-            return invoke_callback(fn, result);
+            return invoke_callback(callable, result);
         }
     };
 }
@@ -85,17 +75,17 @@ template <typename Ctx, typename F>
 parse_callback_t wrap_context_callback(F && callback)
 {
     if constexpr (is_nullable_callable_v<F>) {
-        if (is_empty_callable(callback)) { return {}; }
+        if (not callback) { return {}; }
     }
     using Fn = std::decay_t<F>;
-    return [fn = Fn {std::forward<F>(callback)}](
+    return [callable = Fn {std::forward<F>(callback)}](
         [[maybe_unused]] const ParseResult & result, ContextRef context) mutable -> std::expected<void, std::string> {
         Ctx * ctx_p = context.as<Ctx>();
         if (ctx_p == nullptr) { return std::unexpected(std::string {"missing or mismatched parse context"}); }
         if constexpr (std::invocable<Fn &, const ParseResult &, Ctx &>) {
-            return invoke_callback(fn, result, *ctx_p);
+            return invoke_callback(callable, result, *ctx_p);
         } else {
-            return invoke_callback(fn, *ctx_p);
+            return invoke_callback(callable, *ctx_p);
         }
     };
 }

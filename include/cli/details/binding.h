@@ -14,6 +14,7 @@
 #include <functional>
 #include <memory>
 #include <memory_resource>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -60,7 +61,7 @@ struct ContextRef
     Ctx * as() const noexcept
     {
         using Base = std::remove_cv_t<Ctx>;
-        if (m_context_p == nullptr or m_type_p == nullptr) { return nullptr; }
+        if (m_context_p == nullptr) { return nullptr; }
         if (*m_type_p != typeid(Base)) { return nullptr; }
         if (m_is_const and not std::is_const_v<Ctx>) { return nullptr; }
         return static_cast<Ctx *>(m_context_p);
@@ -111,7 +112,7 @@ struct ResetSlotTraits
 
     void destroy(ResetSlotBase * slot_p) noexcept
     {
-        if (m_resource_p != nullptr) { slot_p->destroy(*m_resource_p); }
+        slot_p->destroy(*m_resource_p);
     }
 };
 
@@ -149,13 +150,13 @@ struct DefaultSlotTraits
 
     void destroy(DefaultSlotBase * slot_p) noexcept
     {
-        if (m_resource_p != nullptr) { slot_p->destroy(*m_resource_p); }
+        slot_p->destroy(*m_resource_p);
     }
 };
 
 using default_slot_handle_t = utils::UniqueHandle<DefaultSlotBase *, DefaultSlotTraits>;
 
-using raw_validator_fn_t = bool (*)(const void * option_node_p, std::string_view raw_value, ParseError & out_error);
+using raw_validator_fn_t = std::optional<ParseError> (*)(const void * option_node_p, std::string_view raw_value);
 using value_apply_fn_t = std::expected<void, ParseError> (*)(
     void * target_p,
     std::string_view raw_value,
@@ -174,9 +175,8 @@ std::expected<void, ParseError> apply_bound_value(
     using ValueType = utils::unwrapped_value_t<T>;
     auto parsed = utils::value_traits<ValueType>::parse(raw_value);
     if (not parsed) { return std::unexpected(ParseError {.m_code = parsed.error()}); }
-    ParseError validation_error {};
-    if (validate_f != nullptr and not validate_f(option_node_p, raw_value, validation_error)) {
-        return std::unexpected(std::move(validation_error));
+    if (auto validation_error = validate_f(option_node_p, raw_value)) {
+        return std::unexpected(std::move(*validation_error));
     }
     if (target_p == nullptr) { return {}; }
     auto & target = *static_cast<T *>(target_p);

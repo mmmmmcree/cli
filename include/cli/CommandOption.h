@@ -78,11 +78,11 @@ public:
     template <choice_spec_range_c R>
     CommandOption & setChoices(R && range)
     {
-        if (not *this) { return *this; }
         if constexpr (std::ranges::contiguous_range<R> and std::ranges::sized_range<R>
             and std::same_as<std::remove_cvref_t<std::ranges::range_value_t<R>>, ChoiceSpec>) {
             return this->setChoices(std::span<const ChoiceSpec> {std::ranges::data(range), std::ranges::size(range)});
         } else {
+            if (not *this) { return *this; }
             std::vector<ChoiceSpec> specs;
             if constexpr (std::ranges::sized_range<R>) { specs.reserve(std::ranges::size(range)); }
             for (const ChoiceSpec spec : range) { specs.push_back(spec); }
