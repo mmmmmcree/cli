@@ -7,6 +7,57 @@
 
 namespace lcf::cli {
 
+CommandOptionKind OptionView::getKind() const noexcept
+{
+    if (not *this) { return CommandOptionKind::eValue; }
+    return m_registry_bh->getOptionNode(m_index).m_kind;
+}
+
+std::string_view OptionView::getShortName() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).getShortName();
+}
+
+std::string_view OptionView::getLongName() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).getLongName();
+}
+
+std::string_view OptionView::getPrimaryName() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).getPrimaryName();
+}
+
+std::string_view OptionView::getDescription() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).m_description;
+}
+
+std::string_view OptionView::getValueName() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).m_value_name;
+}
+
+std::string_view OptionView::getDefaultText() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getOptionNode(m_index).m_default_text;
+}
+
+bool OptionView::isRequired() const noexcept
+{ return *this and m_registry_bh->getOptionNode(m_index).m_required; }
+
+bool OptionView::isRestOfLine() const noexcept
+{ return *this and m_registry_bh->getOptionNode(m_index).m_rest_of_line; }
+
+bool OptionView::isMultiValue() const noexcept
+{ return *this and m_registry_bh->getOptionNode(m_index).m_multi_value; }
+
 CommandOption & CommandOption::setDescription(std::string_view description)
 {
     if (*this) { m_registry_bh->getOptionNode(m_index).m_description.assign(description); }
@@ -65,55 +116,34 @@ CommandOption & CommandOption::setRestOfLine(bool rest_of_line) noexcept
 }
 
 CommandOptionKind CommandOption::getKind() const noexcept
-{
-    if (not *this) { return CommandOptionKind::eValue; }
-    return m_registry_bh->getOptionNode(m_index).m_kind;
-}
+{ return OptionView {*this}.getKind(); }
 
 std::string_view CommandOption::getShortName() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).getShortName();
-}
+{ return OptionView {*this}.getShortName(); }
 
 std::string_view CommandOption::getLongName() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).getLongName();
-}
+{ return OptionView {*this}.getLongName(); }
 
 std::string_view CommandOption::getPrimaryName() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).getPrimaryName();
-}
+{ return OptionView {*this}.getPrimaryName(); }
 
 std::string_view CommandOption::getDescription() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).m_description;
-}
+{ return OptionView {*this}.getDescription(); }
 
 std::string_view CommandOption::getValueName() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).m_value_name;
-}
+{ return OptionView {*this}.getValueName(); }
 
 std::string_view CommandOption::getDefaultText() const noexcept
-{
-    if (not *this) { return {}; }
-    return m_registry_bh->getOptionNode(m_index).m_default_text;
-}
+{ return OptionView {*this}.getDefaultText(); }
 
 bool CommandOption::isRequired() const noexcept
-{ return *this and m_registry_bh->getOptionNode(m_index).m_required; }
+{ return OptionView {*this}.isRequired(); }
 
 bool CommandOption::isRestOfLine() const noexcept
-{ return *this and m_registry_bh->getOptionNode(m_index).m_rest_of_line; }
+{ return OptionView {*this}.isRestOfLine(); }
 
 bool CommandOption::isMultiValue() const noexcept
-{ return *this and m_registry_bh->getOptionNode(m_index).m_multi_value; }
+{ return OptionView {*this}.isMultiValue(); }
 
 bool CommandOption::isMatched() const noexcept
 { return *this and m_registry_bh->getOptionNode(m_index).m_count > 0u; }

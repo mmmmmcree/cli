@@ -181,7 +181,7 @@ CompletionResult complete_command(
     const RegistryImpl & registry, CommandIndex root_index, std::string_view line, std::size_t cursor_byte_offset)
 {
     std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::addressof(registry.getMemoryResource())};
+    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
 
     const std::size_t cursor = std::min(cursor_byte_offset, line.size());
     const PrefixScan scan = scan_prefix_for_completion(line, cursor, scratch);

@@ -129,6 +129,18 @@ bool validate_option_node(const void * node_p, std::string_view value, ParseErro
     return true;
 }
 
+ParseError format_apply_error(const details::OptionNode & node, std::string_view raw_value, ParseError err)
+{
+    if (err.m_message.empty()) {
+        if (node.m_value_name.empty()) {
+            err.m_message = std::format("invalid value '{}' for '{}'", raw_value, node.getPrimaryName());
+        } else {
+            err.m_message = std::format("invalid {} value '{}' for '{}'", node.m_value_name, raw_value, node.getPrimaryName());
+        }
+    }
+    return err;
+}
+
 } // namespace
 
 namespace details {
@@ -181,18 +193,27 @@ std::expected<void, ParseError> OptionNode::applyValue(std::string_view raw_valu
 
     auto result = m_apply_f(m_target_p, raw_value, m_count == 0u, this, &validate_option_node);
     if (not result) {
-        ParseError err = std::move(result.error());
-        if (err.m_message.empty()) {
-            if (m_value_name.empty()) {
-                err.m_message = std::format("invalid value '{}' for '{}'", raw_value, this->getPrimaryName());
-            } else {
-                err.m_message = std::format("invalid {} value '{}' for '{}'", m_value_name, raw_value, this->getPrimaryName());
-            }
-        }
-        return std::unexpected(std::move(err));
+        return std::unexpected(format_apply_error(*this, raw_value, std::move(result.error())));
     }
 
     ++m_count;
+    return {};
+}
+
+std::expected<void, ParseError> OptionNode::validateValue(std::string_view raw_value, bool first_match) const
+{
+    if (m_apply_f == nullptr) {
+        return std::unexpected(ParseError {
+            .m_code = make_error_code(errc::invalid_spec),
+            .m_message = "option has no value parser",
+        });
+    }
+
+    auto result = m_apply_f(nullptr, raw_value, first_match, this, &validate_option_node);
+    if (not result) {
+        return std::unexpected(format_apply_error(*this, raw_value, std::move(result.error())));
+    }
+
     return {};
 }
 
@@ -338,6 +359,7 @@ OptionIndex RegistryImpl::addBoundOptionNode(CommandIndex cmd_index, ValueBindin
     opt.m_target_p = desc.m_target_p;
     opt.m_apply_f = desc.m_apply_f;
     opt.m_reset_slot_uh = std::move(desc.m_reset_slot_uh);
+    opt.m_default_slot_uh = std::move(desc.m_default_slot_uh);
 
     const OptionIndex index {static_cast<std::uint32_t>(m_options.size())};
     m_options.push_back(std::move(opt));
@@ -377,7 +399,7 @@ void RegistryImpl::disableCommandHelpFlag(CommandIndex cmd_index) noexcept
 std::string RegistryImpl::buildCommandPath(CommandIndex cmd_index) const
 {
     std::array<std::byte, 512> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), m_resource_p};
+    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
     std::pmr::vector<std::string_view> segments {std::addressof(scratch)};
 
     for (std::optional<CommandIndex> idx = cmd_index; idx.has_value(); idx = this->getCommandNode(*idx).m_parent_index) {
@@ -403,6 +425,14 @@ std::optional<OptionIndex> RegistryImpl::findOptionIndex(CommandIndex cmd_index,
 {
     for (const OptionIndex opt_idx : this->getCommandNode(cmd_index).m_options) {
         if (this->getOptionNode(opt_idx).matchesName(name)) { return opt_idx; }
+    }
+    return std::nullopt;
+}
+
+std::optional<OptionIndex> RegistryImpl::findPositionalIndex(CommandIndex cmd_index, std::string_view name) const noexcept
+{
+    for (const OptionIndex pos_idx : this->getCommandNode(cmd_index).m_positionals) {
+        if (this->getOptionNode(pos_idx).matchesName(name)) { return pos_idx; }
     }
     return std::nullopt;
 }
@@ -445,16 +475,24 @@ const std::optional<ParseError> & RegistryImpl::ensureSpecValid()
 {
     if (not m_spec_dirty) { return m_cached_spec_error; }
 
-    m_spec_dirty = false;
     if (m_registration_error.has_value()) {
         m_cached_spec_error = m_registration_error;
+        m_spec_dirty = false;
         return m_cached_spec_error;
     }
 
     std::array<std::byte, 2048> stack_buf {};
     std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), m_resource_p};
     m_cached_spec_error = this->validateCommandRecursive(k_root_command_index, scratch);
+    m_spec_dirty = false;
     return m_cached_spec_error;
+}
+
+std::optional<ParseError> RegistryImpl::validateSpecConst(std::pmr::memory_resource & scratch) const
+{
+    if (not m_spec_dirty) { return m_cached_spec_error; }
+    if (m_registration_error.has_value()) { return m_registration_error; }
+    return this->validateCommandRecursive(k_root_command_index, scratch);
 }
 
 std::optional<ParseError> RegistryImpl::validateCommandRecursive(CommandIndex cmd_index, std::pmr::memory_resource & scratch) const

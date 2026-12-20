@@ -51,6 +51,7 @@ struct OptionNode
     void reset();
     void applyFlag() noexcept;
     std::expected<void, ParseError> applyValue(std::string_view raw_value);
+    std::expected<void, ParseError> validateValue(std::string_view raw_value, bool first_match) const;
     void collectCompletions(
         std::string_view prefix,
         std::size_t replace_begin,
@@ -66,6 +67,7 @@ struct OptionNode
     void * m_target_p = nullptr;
     value_apply_fn_t m_apply_f = nullptr;
     reset_slot_handle_t m_reset_slot_uh {};
+    default_slot_handle_t m_default_slot_uh {};
     validator_fn_t m_validator_fn {};
     completer_fn_t m_completer_fn {};
     std::size_t m_count = 0;
@@ -101,7 +103,7 @@ struct CommandNode
     std::pmr::vector<OptionIndex> m_positionals;
     std::pmr::vector<std::pmr::string> m_help_flag_names;
     std::pmr::string m_help_flag_description;
-    fallible_callback_t m_callback {};
+    parse_callback_t m_callback {};
     std::optional<CommandIndex> m_parent_index {};
     bool m_require_subcommand = false;
     bool m_matched = false;
@@ -111,6 +113,12 @@ struct RegistryImpl
 {
     static Command make_command(RegistryImpl & registry, CommandIndex index) noexcept
     { return Command {utils::BorrowedHandle<RegistryImpl *> {std::addressof(registry)}, index}; }
+
+    static CommandView make_command_view(const RegistryImpl & registry, CommandIndex index) noexcept
+    { return CommandView {utils::BorrowedHandle<const RegistryImpl *> {std::addressof(registry)}, index}; }
+
+    static OptionView make_option_view(const RegistryImpl & registry, OptionIndex index) noexcept
+    { return OptionView {utils::BorrowedHandle<const RegistryImpl *> {std::addressof(registry)}, index}; }
 
     RegistryImpl(const RegistryOptions & options, std::pmr::memory_resource & resource);
 
@@ -130,11 +138,13 @@ struct RegistryImpl
     std::string buildCommandPath(CommandIndex cmd_index) const;
     std::optional<CommandIndex> findSubcommandIndex(CommandIndex cmd_index, std::string_view name) const noexcept;
     std::optional<OptionIndex> findOptionIndex(CommandIndex cmd_index, std::string_view name) const noexcept;
+    std::optional<OptionIndex> findPositionalIndex(CommandIndex cmd_index, std::string_view name) const noexcept;
     bool matchesHelpFlag(CommandIndex cmd_index, std::string_view name) const noexcept;
     bool acceptsCompletionArguments(CommandIndex cmd_index) const noexcept;
     void collectOptionNames(CommandIndex cmd_index, std::pmr::vector<std::string_view> & out) const;
     void collectCommandNames(CommandIndex cmd_index, std::pmr::vector<std::string_view> & out) const;
     const std::optional<ParseError> & ensureSpecValid();
+    std::optional<ParseError> validateSpecConst(std::pmr::memory_resource & scratch) const;
     void resetAllState();
     void recordRegistrationError(CommandIndex cmd_index, ParseError error);
     std::optional<ParseError> validateCommandRecursive(CommandIndex cmd_index, std::pmr::memory_resource & scratch) const;

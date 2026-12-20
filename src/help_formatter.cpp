@@ -115,7 +115,7 @@ void append_section(std::string & out, std::string_view heading, std::span<const
 std::string format_command_help(const RegistryImpl & registry, CommandIndex cmd_index)
 {
     std::array<std::byte, config::k_default_scratch_bytes> stack_buf {};
-    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::addressof(registry.getMemoryResource())};
+    std::pmr::monotonic_buffer_resource scratch {stack_buf.data(), stack_buf.size(), std::pmr::get_default_resource()};
 
     const CommandNode & cmd = registry.getCommandNode(cmd_index);
     std::string out = "Usage:";

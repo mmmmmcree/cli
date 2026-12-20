@@ -19,6 +19,36 @@ LCF_CLI_EXPORT
 namespace lcf::cli {
 
 class Command;
+class CommandOption;
+struct ParseResult;
+
+class OptionView
+{
+    friend class CommandOption;
+    friend struct ParseResult;
+    friend struct details::RegistryImpl;
+public:
+    constexpr OptionView() noexcept = default;
+    constexpr explicit operator bool() const noexcept { return static_cast<bool>(m_registry_bh); }
+    friend constexpr bool operator==(OptionView, OptionView) noexcept = default;
+public:
+    LCF_CLI_API CommandOptionKind getKind() const noexcept;
+    LCF_CLI_API std::string_view getShortName() const noexcept;
+    LCF_CLI_API std::string_view getLongName() const noexcept;
+    LCF_CLI_API std::string_view getPrimaryName() const noexcept;
+    LCF_CLI_API std::string_view getDescription() const noexcept;
+    LCF_CLI_API std::string_view getValueName() const noexcept;
+    LCF_CLI_API std::string_view getDefaultText() const noexcept;
+    LCF_CLI_API bool isRequired() const noexcept;
+    LCF_CLI_API bool isRestOfLine() const noexcept;
+    LCF_CLI_API bool isMultiValue() const noexcept;
+private:
+    constexpr OptionView(utils::BorrowedHandle<const details::RegistryImpl *> registry_bh, details::OptionIndex index) noexcept :
+        m_registry_bh(registry_bh), m_index(index) {}
+private:
+    utils::BorrowedHandle<const details::RegistryImpl *> m_registry_bh {};
+    details::OptionIndex m_index {};
+};
 
 class CommandOption
 {
@@ -30,6 +60,13 @@ public:
     constexpr CommandOption() noexcept = default;
     constexpr explicit operator bool() const noexcept { return static_cast<bool>(m_registry_bh); }
     constexpr bool operator==(const CommandOption &) const noexcept = default;
+    constexpr operator OptionView() const noexcept
+    {
+        return OptionView {
+            utils::BorrowedHandle<const details::RegistryImpl *> {m_registry_bh.get()},
+            m_index,
+        };
+    }
 public:
     LCF_CLI_API CommandOption & setDescription(std::string_view description);
     LCF_CLI_API CommandOption & setValueName(std::string_view value_name);

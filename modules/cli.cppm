@@ -70,7 +70,9 @@ using lcf::cli::CompletionResult;
 using lcf::cli::ParseResult;
 
 using lcf::cli::RegistryOptions;
+using lcf::cli::OptionView;
 using lcf::cli::CommandOption;
+using lcf::cli::CommandView;
 using lcf::cli::Command;
 using lcf::cli::CommandRegistry;
 using lcf::cli::split_command_line;

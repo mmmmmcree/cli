@@ -4,10 +4,12 @@
 #include <cli/declarations/enums.h>
 
 #include <cstddef>
+#include <limits>
 #include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 LCF_CLI_EXPORT
@@ -85,6 +87,28 @@ struct CompletionResult
     constexpr std::span<const CompletionCandidate> getCandidates() const noexcept { return m_candidates; }
     constexpr std::string_view getInlineHint() const noexcept { return m_inline_hint; }
     constexpr bool isEmpty() const noexcept { return m_candidates.empty() and m_inline_hint.empty(); }
+    constexpr CompletionResult & shiftRanges(std::size_t delta) & noexcept
+    {
+        const std::size_t max_pos = std::numeric_limits<std::size_t>::max();
+        for (CompletionCandidate & candidate : m_candidates) {
+            if (candidate.m_replace_begin > max_pos - delta) {
+                candidate.m_replace_begin = max_pos;
+            } else {
+                candidate.m_replace_begin += delta;
+            }
+            if (candidate.m_replace_end > max_pos - delta) {
+                candidate.m_replace_end = max_pos;
+            } else {
+                candidate.m_replace_end += delta;
+            }
+        }
+        return *this;
+    }
+    constexpr CompletionResult shiftRanges(std::size_t delta) && noexcept
+    {
+        this->shiftRanges(delta);
+        return std::move(*this);
+    }
     constexpr void clear() noexcept
     {
         m_candidates.clear();

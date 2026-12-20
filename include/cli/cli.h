@@ -3,6 +3,7 @@
 #include <cli/Command.h>
 #include <cli/CommandOption.h>
 #include <cli/CommandRegistry.h>
+#include <cli/ParseResult.h>
 #include <cli/config/defaults.h>
 #include <cli/config/macros.h>
 #include <cli/declarations/concepts.h>

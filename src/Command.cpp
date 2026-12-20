@@ -4,10 +4,77 @@
 #include "internal/completer.h"
 #include "internal/help_formatter.h"
 
+#include <cstddef>
 #include <memory_resource>
+#include <optional>
 #include <utility>
 
 namespace lcf::cli {
+
+std::string_view CommandView::getName() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getCommandNode(m_index).m_name;
+}
+
+std::string_view CommandView::getDescription() const noexcept
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->getCommandNode(m_index).m_description;
+}
+
+std::string CommandView::buildCommandPath() const
+{
+    if (not *this) { return {}; }
+    return m_registry_bh->buildCommandPath(m_index);
+}
+
+CommandView CommandView::getParent() const noexcept
+{
+    if (not *this) { return {}; }
+    const std::optional<details::CommandIndex> parent_idx = m_registry_bh->getCommandNode(m_index).m_parent_index;
+    if (not parent_idx.has_value()) { return {}; }
+    return details::RegistryImpl::make_command_view(*m_registry_bh, *parent_idx);
+}
+
+bool CommandView::isSubcommandRequired() const noexcept
+{ return *this and m_registry_bh->getCommandNode(m_index).m_require_subcommand; }
+
+CommandView CommandView::findCommand(std::string_view name) const noexcept
+{
+    if (not *this) { return {}; }
+    const std::optional<details::CommandIndex> sub_idx = m_registry_bh->findSubcommandIndex(m_index, name);
+    if (not sub_idx.has_value()) { return {}; }
+    return details::RegistryImpl::make_command_view(*m_registry_bh, *sub_idx);
+}
+
+OptionView CommandView::findOption(std::string_view name) const noexcept
+{
+    if (not *this) { return {}; }
+    const std::optional<details::OptionIndex> opt_idx = m_registry_bh->findOptionIndex(m_index, name);
+    if (not opt_idx.has_value()) { return {}; }
+    return details::RegistryImpl::make_option_view(*m_registry_bh, *opt_idx);
+}
+
+OptionView CommandView::findPositional(std::string_view name) const noexcept
+{
+    if (not *this) { return {}; }
+    const std::optional<details::OptionIndex> pos_idx = m_registry_bh->findPositionalIndex(m_index, name);
+    if (not pos_idx.has_value()) { return {}; }
+    return details::RegistryImpl::make_option_view(*m_registry_bh, *pos_idx);
+}
+
+std::string CommandView::formatHelp() const
+{
+    if (not *this) { return {}; }
+    return details::format_command_help(*m_registry_bh, m_index);
+}
+
+CompletionResult CommandView::complete(std::string_view line, std::size_t cursor_byte_offset) const
+{
+    if (not *this) { return {}; }
+    return details::complete_command(*m_registry_bh, m_index, line, cursor_byte_offset);
+}
 
 Command & Command::setDescription(std::string_view description)
 {
@@ -48,21 +115,7 @@ CommandOption Command::addOptionNode(details::ValueBindingDesc && desc)
     return CommandOption {m_registry_bh, m_registry_bh->addBoundOptionNode(m_index, std::move(desc))};
 }
 
-Command & Command::setVoidCallback(void_callback_t callback)
-{
-    if (not *this) { return *this; }
-    if (not callback) {
-        m_registry_bh->getCommandNode(m_index).m_callback = {};
-        return *this;
-    }
-    m_registry_bh->getCommandNode(m_index).m_callback = [fn = std::move(callback)]() -> std::expected<void, std::string> {
-        fn();
-        return {};
-    };
-    return *this;
-}
-
-Command & Command::setFallibleCallback(fallible_callback_t callback)
+Command & Command::setParseCallback(parse_callback_t callback)
 {
     if (*this) { m_registry_bh->getCommandNode(m_index).m_callback = std::move(callback); }
     return *this;
@@ -140,16 +193,18 @@ CommandOption Command::findOption(std::string_view name) noexcept
     return CommandOption {m_registry_bh, *opt_idx};
 }
 
-std::string Command::formatHelp() const
+CommandOption Command::findPositional(std::string_view name) noexcept
 {
     if (not *this) { return {}; }
-    return details::format_command_help(*m_registry_bh, m_index);
+    const std::optional<details::OptionIndex> pos_idx = m_registry_bh->findPositionalIndex(m_index, name);
+    if (not pos_idx.has_value()) { return {}; }
+    return CommandOption {m_registry_bh, *pos_idx};
 }
 
+std::string Command::formatHelp() const
+{ return CommandView {*this}.formatHelp(); }
+
 CompletionResult Command::complete(std::string_view line, std::size_t cursor_byte_offset) const
-{
-    if (not *this) { return {}; }
-    return details::complete_command(*m_registry_bh, m_index, line, cursor_byte_offset);
-}
+{ return CommandView {*this}.complete(line, cursor_byte_offset); }
 
 } // namespace lcf::cli
