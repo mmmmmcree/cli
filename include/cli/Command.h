@@ -80,27 +80,27 @@ public:
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addOption(std::string_view names, T & target, std::string_view description = {})
-    { return this->addBoundOption(CommandOptionKind::eValue, names, target, description); }
+    { return this->addBoundOption(ECommandOptionKind::Value, names, target, description); }
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addOption(std::string_view names, std::string_view description = {})
-    { return this->addUnboundOption<T>(CommandOptionKind::eValue, names, description); }
+    { return this->addUnboundOption<T>(ECommandOptionKind::Value, names, description); }
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addOption(std::string_view names, std::string_view description, std::type_identity_t<T> default_value)
-    { return this->addUnboundOption<T>(CommandOptionKind::eValue, names, description, std::move(default_value)); }
+    { return this->addUnboundOption<T>(ECommandOptionKind::Value, names, description, std::move(default_value)); }
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addPositional(std::string_view name, T & target, std::string_view description = {})
-    { return this->addBoundOption(CommandOptionKind::ePositional, name, target, description); }
+    { return this->addBoundOption(ECommandOptionKind::Positional, name, target, description); }
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addPositional(std::string_view name, std::string_view description = {})
-    { return this->addUnboundOption<T>(CommandOptionKind::ePositional, name, description); }
+    { return this->addUnboundOption<T>(ECommandOptionKind::Positional, name, description); }
     template <typename T>
     requires value_parsable_c<utils::unwrapped_value_t<T>>
     CommandOption addPositional(std::string_view name, std::string_view description, std::type_identity_t<T> default_value)
-    { return this->addUnboundOption<T>(CommandOptionKind::ePositional, name, description, std::move(default_value)); }
+    { return this->addUnboundOption<T>(ECommandOptionKind::Positional, name, description, std::move(default_value)); }
     // Callbacks, validators, and completers invoked through a const CommandRegistry must be thread-safe and non-mutating.
     template <details::command_callback_c F>
     Command & setCallback(F && callback) { return this->setParseCallback(details::wrap_callback(std::forward<F>(callback))); }
@@ -127,7 +127,7 @@ private:
         m_registry_bh(registry_bh), m_index(index) {}
 private:
     template <typename T>
-    CommandOption addBoundOption(CommandOptionKind kind, std::string_view names, T & target, std::string_view description)
+    CommandOption addBoundOption(ECommandOptionKind kind, std::string_view names, T & target, std::string_view description)
     {
         if (not *this) { return {}; }
         const std::string default_text = utils::details::format_default_value(target);
@@ -135,13 +135,13 @@ private:
         return this->addOptionNode(details::make_binding_desc<T>(kind, names, description, default_text, std::addressof(target), std::move(reset_slot_uh)));
     }
     template <typename T>
-    CommandOption addUnboundOption(CommandOptionKind kind, std::string_view names, std::string_view description)
+    CommandOption addUnboundOption(ECommandOptionKind kind, std::string_view names, std::string_view description)
     {
         if (not *this) { return {}; }
         return this->addOptionNode(details::make_binding_desc<T>(kind, names, description));
     }
     template <typename T>
-    CommandOption addUnboundOption(CommandOptionKind kind, std::string_view names, std::string_view description, T default_value)
+    CommandOption addUnboundOption(ECommandOptionKind kind, std::string_view names, std::string_view description, T default_value)
     {
         if (not *this) { return {}; }
         const std::string default_text = utils::details::format_default_value(default_value);

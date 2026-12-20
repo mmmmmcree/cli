@@ -337,7 +337,7 @@ private:
         if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", opt_name, token.m_offset); }
 
         const OptionNode & opt = m_registry.getOptionNode(*opt_idx);
-        if (opt.m_kind == CommandOptionKind::eFlag) {
+        if (opt.m_kind == ECommandOptionKind::Flag) {
             if (has_inline) { return this->makeUnexpectedValueError("flag", opt_name, token.m_text, token.m_offset); }
             this->applyFlag(*opt_idx);
             return ContinueStep {};
@@ -370,7 +370,7 @@ private:
             if (not opt_idx.has_value()) { return this->makeUnknownError(errc::unknown_option, "option", short_name, token.m_offset); }
 
             const OptionNode & opt = m_registry.getOptionNode(*opt_idx);
-            if (opt.m_kind == CommandOptionKind::eFlag) {
+            if (opt.m_kind == ECommandOptionKind::Flag) {
                 if (next_is_eq) { return this->makeUnexpectedValueError("flag", short_name, token.m_text, token.m_offset); }
                 this->applyFlag(*opt_idx);
                 continue;

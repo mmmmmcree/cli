@@ -71,7 +71,7 @@ struct CompletionCandidate
         return m_label;
     }
     constexpr std::string_view getDescription() const noexcept { return m_description; }
-    constexpr CompletionKind getKind() const noexcept { return m_kind; }
+    constexpr ECompletionKind getKind() const noexcept { return m_kind; }
     constexpr bool operator==(const CompletionCandidate &) const noexcept = default;
 
     std::size_t m_replace_begin = 0;
@@ -79,7 +79,7 @@ struct CompletionCandidate
     std::string m_insert_text {};
     std::string m_label {};
     std::string m_description {};
-    CompletionKind m_kind = CompletionKind::eUnspecified;
+    ECompletionKind m_kind = ECompletionKind::Unspecified;
 };
 
 struct CompletionResult

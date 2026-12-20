@@ -7,20 +7,20 @@
 LCF_CLI_EXPORT
 namespace lcf::cli {
 
-enum class CompletionKind : std::uint8_t
+enum class ECompletionKind : std::uint8_t
 {
-    eUnspecified = 0,
-    eCommand,
-    eOption,
-    eValue,
-    ePositional,
+    Unspecified = 0,
+    Command,
+    Option,
+    Value,
+    Positional,
 };
 
-enum class CommandOptionKind : std::uint8_t
+enum class ECommandOptionKind : std::uint8_t
 {
-    eFlag = 0,
-    eValue,
-    ePositional,
+    Flag = 0,
+    Value,
+    Positional,
 };
 
 } // namespace lcf::cli

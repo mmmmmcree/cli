@@ -53,8 +53,8 @@ using lcf::cli::errc;
 using lcf::cli::error_category;
 using lcf::cli::make_error_code;
 
-using lcf::cli::CompletionKind;
-using lcf::cli::CommandOptionKind;
+using lcf::cli::ECompletionKind;
+using lcf::cli::ECommandOptionKind;
 
 using lcf::cli::cli_integer_c;
 using lcf::cli::cli_float_c;

@@ -54,7 +54,7 @@ void walk_completed_token(const RegistryImpl & registry, const PmrToken & token,
             const std::optional<OptionIndex> opt_idx = registry.findOptionIndex(state.m_command_index, name);
             if (opt_idx.has_value()) {
                 state.m_used_options.push_back(*opt_idx);
-                if (equals_offset == std::string_view::npos and registry.getOptionNode(*opt_idx).m_kind == CommandOptionKind::eValue) {
+                if (equals_offset == std::string_view::npos and registry.getOptionNode(*opt_idx).m_kind == ECommandOptionKind::Value) {
                     state.m_pending_option_index = *opt_idx;
                 }
             }
@@ -72,7 +72,7 @@ void walk_completed_token(const RegistryImpl & registry, const PmrToken & token,
                         registry.findOptionIndex(state.m_command_index, std::string_view {short_buf.data(), 2u});
                     if (not opt_idx.has_value()) { continue; }
                     state.m_used_options.push_back(*opt_idx);
-                    if (registry.getOptionNode(*opt_idx).m_kind == CommandOptionKind::eValue) {
+                    if (registry.getOptionNode(*opt_idx).m_kind == ECommandOptionKind::Value) {
                         if (char_index + 1u == text.size()) { state.m_pending_option_index = *opt_idx; }
                         return;
                     }
@@ -114,14 +114,14 @@ void append_option_name_candidates(
                 .m_insert_text = std::string {name},
                 .m_label = std::string {name},
                 .m_description = std::string {desc},
-                .m_kind = CompletionKind::eOption,
+                .m_kind = ECompletionKind::Option,
             });
         }
     };
 
     for (const OptionIndex opt_idx : cmd.m_options) {
         const OptionNode & opt = registry.getOptionNode(opt_idx);
-        const bool already_used = not opt.m_multi_value and opt.m_kind == CommandOptionKind::eValue
+        const bool already_used = not opt.m_multi_value and opt.m_kind == ECommandOptionKind::Value
             and stdr::contains(state.m_used_options, opt_idx);
         if (already_used) { continue; }
         push_names(opt.m_names, opt.m_description);
@@ -148,7 +148,7 @@ void append_subcommand_candidates(
             .m_insert_text = std::move(insert_text),
             .m_label = std::string {name},
             .m_description = std::string {desc},
-            .m_kind = CompletionKind::eCommand,
+            .m_kind = ECompletionKind::Command,
         });
     };
 
@@ -185,20 +185,20 @@ void collect_completion_candidates(
     const std::size_t end = scan.m_active_end;
 
     if (state.m_pending_option_index.has_value()) {
-        registry.getOptionNode(*state.m_pending_option_index).collectCompletions(active, begin, end, CompletionKind::eValue, candidates);
+        registry.getOptionNode(*state.m_pending_option_index).collectCompletions(active, begin, end, ECompletionKind::Value, candidates);
         return;
     }
 
     if (not state.m_end_of_options and active.starts_with("--")) {
         if (const std::size_t equals_offset = active.find('='); equals_offset != std::string_view::npos) {
             const std::optional<OptionIndex> opt_idx = registry.findOptionIndex(state.m_command_index, active.substr(0u, equals_offset));
-            if (opt_idx.has_value() and registry.getOptionNode(*opt_idx).m_kind == CommandOptionKind::eValue) {
+            if (opt_idx.has_value() and registry.getOptionNode(*opt_idx).m_kind == ECommandOptionKind::Value) {
                 const std::string_view raw_token = line.substr(begin, end - begin);
                 const std::size_t raw_equals_offset = raw_token.find('=');
                 std::size_t value_begin = begin;
                 if (raw_equals_offset != std::string_view::npos) { value_begin = begin + raw_equals_offset + 1u; }
                 registry.getOptionNode(*opt_idx).collectCompletions(
-                    active.substr(equals_offset + 1u), value_begin, end, CompletionKind::eValue, candidates);
+                    active.substr(equals_offset + 1u), value_begin, end, ECompletionKind::Value, candidates);
             }
             return;
         }
@@ -215,7 +215,7 @@ void collect_completion_candidates(
     }
     if (state.m_positional_index < cmd.m_positionals.size()) {
         registry.getOptionNode(cmd.m_positionals[state.m_positional_index]).collectCompletions(
-            active, begin, end, CompletionKind::ePositional, candidates);
+            active, begin, end, ECompletionKind::Positional, candidates);
     }
 }
 

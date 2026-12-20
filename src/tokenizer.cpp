@@ -25,7 +25,7 @@ std::size_t LineScanner::skipWhitespace() noexcept
     return m_offset;
 }
 
-std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
+std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, EScanMode mode)
 {
     const std::size_t quote_offset = m_offset++;
     const std::size_t close_offset = m_line.find('\'', m_offset);
@@ -37,7 +37,7 @@ std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, 
 
     out.append(m_line.substr(m_offset));
     m_offset = m_line.size();
-    if (mode == ScanMode::eLenient) { return std::nullopt; }
+    if (mode == EScanMode::Lenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::unterminated_quote),
         .m_message = "unterminated single quote",
@@ -46,7 +46,7 @@ std::optional<ParseError> LineScanner::scanSingleQuoted(std::pmr::string & out, 
     };
 }
 
-std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
+std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, EScanMode mode)
 {
     const std::size_t quote_offset = m_offset++;
     while (m_offset < m_line.size()) {
@@ -67,7 +67,7 @@ std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, 
         ++m_offset;
     }
 
-    if (mode == ScanMode::eLenient) { return std::nullopt; }
+    if (mode == EScanMode::Lenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::unterminated_quote),
         .m_message = "unterminated double quote",
@@ -76,7 +76,7 @@ std::optional<ParseError> LineScanner::scanDoubleQuoted(std::pmr::string & out, 
     };
 }
 
-std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std::size_t token_begin, ScanMode mode)
+std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std::size_t token_begin, EScanMode mode)
 {
     if (m_offset + 1u < m_line.size()) {
         out.push_back(m_line[m_offset + 1u]);
@@ -85,7 +85,7 @@ std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std
     }
 
     const std::size_t escape_offset = m_offset++;
-    if (mode == ScanMode::eLenient) { return std::nullopt; }
+    if (mode == EScanMode::Lenient) { return std::nullopt; }
     return ParseError {
         .m_code = make_error_code(errc::trailing_escape),
         .m_message = "trailing escape character",
@@ -94,7 +94,7 @@ std::optional<ParseError> LineScanner::scanBackslash(std::pmr::string & out, std
     };
 }
 
-std::expected<std::optional<PmrToken>, ParseError> LineScanner::scanToken(ScanMode mode)
+std::expected<std::optional<PmrToken>, ParseError> LineScanner::scanToken(EScanMode mode)
 {
     this->skipWhitespace();
     if (m_offset >= m_line.size()) { return std::nullopt; }
@@ -124,10 +124,10 @@ std::expected<std::optional<PmrToken>, ParseError> LineScanner::scanToken(ScanMo
 }
 
 std::expected<std::optional<PmrToken>, ParseError> LineScanner::nextStrictToken()
-{ return this->scanToken(ScanMode::eStrict); }
+{ return this->scanToken(EScanMode::Strict); }
 
 std::optional<PmrToken> LineScanner::nextLenientToken()
-{ return std::move(*this->scanToken(ScanMode::eLenient)); }
+{ return std::move(*this->scanToken(EScanMode::Lenient)); }
 
 PrefixScan scan_prefix_for_completion(std::string_view prefix, std::pmr::memory_resource & scratch)
 {

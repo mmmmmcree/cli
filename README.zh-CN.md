@@ -12,7 +12,7 @@
 - **双入口（启动参数 + REPL）**：
   - `parse(std::span<const std::string_view>)` 与 `lcf::cli::utils::parse_argv(registry, argc, argv)` 用于启动参数解析。
   - `parseLine(std::string_view)` 支持引号/转义分词、重复调用间自动恢复默认值，以及 `setRestOfLine(true)` 捕获行尾文本（不可与可变参数位置参数同时使用）。
-- **内置帮助与补全元数据**：自动生成对齐的 `--help`/`-h` 帮助文本，并提供渲染无关的 `complete(line, cursor)` 补全结果（`CompletionResult::isEmpty()`、子命令、别名、选项、`--opt=val`、候选列表、保留显式 `CompletionKind` 的自定义补全器与行内提示）。
+- **内置帮助与补全元数据**：自动生成对齐的 `--help`/`-h` 帮助文本，并提供渲染无关的 `complete(line, cursor)` 补全结果（`CompletionResult::isEmpty()`、子命令、别名、选项、`--opt=val`、候选列表、保留显式 `ECompletionKind` 的自定义补全器与行内提示）。
 
 ## 构建、示例与沙盒
 

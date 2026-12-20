@@ -32,7 +32,7 @@ public:
     constexpr explicit operator bool() const noexcept { return static_cast<bool>(m_registry_bh); }
     friend constexpr bool operator==(OptionView, OptionView) noexcept = default;
 public:
-    LCF_CLI_API CommandOptionKind getKind() const noexcept;
+    LCF_CLI_API ECommandOptionKind getKind() const noexcept;
     LCF_CLI_API std::string_view getShortName() const noexcept;
     LCF_CLI_API std::string_view getLongName() const noexcept;
     LCF_CLI_API std::string_view getPrimaryName() const noexcept;
@@ -102,7 +102,7 @@ public:
     LCF_CLI_API CommandOption & setValidator(validator_fn_t validator);
     LCF_CLI_API CommandOption & setRestOfLine(bool rest_of_line) noexcept;
 public:
-    LCF_CLI_API CommandOptionKind getKind() const noexcept;
+    LCF_CLI_API ECommandOptionKind getKind() const noexcept;
     LCF_CLI_API std::string_view getShortName() const noexcept;
     LCF_CLI_API std::string_view getLongName() const noexcept;
     LCF_CLI_API std::string_view getPrimaryName() const noexcept;

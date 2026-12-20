@@ -33,10 +33,10 @@ constexpr std::string_view trim_ascii_space(std::string_view text) noexcept
     return text;
 }
 
-enum class ScanMode : std::uint8_t
+enum class EScanMode : std::uint8_t
 {
-    eStrict,
-    eLenient,
+    Strict,
+    Lenient,
 };
 
 struct PmrToken
@@ -60,10 +60,10 @@ public:
     std::expected<std::optional<PmrToken>, ParseError> nextStrictToken();
     std::optional<PmrToken> nextLenientToken();
 private:
-    std::expected<std::optional<PmrToken>, ParseError> scanToken(ScanMode mode);
-    std::optional<ParseError> scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode);
-    std::optional<ParseError> scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, ScanMode mode);
-    std::optional<ParseError> scanBackslash(std::pmr::string & out, std::size_t token_begin, ScanMode mode);
+    std::expected<std::optional<PmrToken>, ParseError> scanToken(EScanMode mode);
+    std::optional<ParseError> scanSingleQuoted(std::pmr::string & out, std::size_t token_begin, EScanMode mode);
+    std::optional<ParseError> scanDoubleQuoted(std::pmr::string & out, std::size_t token_begin, EScanMode mode);
+    std::optional<ParseError> scanBackslash(std::pmr::string & out, std::size_t token_begin, EScanMode mode);
 private:
     std::string_view m_line {};
     std::pmr::memory_resource * m_resource_p = nullptr;

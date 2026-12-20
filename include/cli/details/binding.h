@@ -225,13 +225,13 @@ struct ValueBindingDesc
     value_apply_fn_t m_apply_f = nullptr;
     reset_slot_handle_t m_reset_slot_uh {};
     default_slot_handle_t m_default_slot_uh {};
-    CommandOptionKind m_kind = CommandOptionKind::eValue;
+    ECommandOptionKind m_kind = ECommandOptionKind::Value;
     bool m_multi_value = false;
 };
 
 template <typename T>
 ValueBindingDesc make_binding_desc(
-    CommandOptionKind kind,
+    ECommandOptionKind kind,
     std::string_view names,
     std::string_view description,
     std::string_view default_text = {},

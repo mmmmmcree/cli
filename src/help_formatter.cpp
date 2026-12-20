@@ -42,12 +42,12 @@ std::pmr::string join_strings(std::span<const std::pmr::string> items, std::pmr:
 
 std::pmr::string format_option_label(
     std::span<const std::pmr::string> names,
-    CommandOptionKind kind,
+    ECommandOptionKind kind,
     std::string_view value_name,
     std::pmr::memory_resource & scratch)
 {
     std::pmr::string label = join_strings(names, scratch);
-    if (kind != CommandOptionKind::eFlag and not value_name.empty()) { std::format_to(std::back_inserter(label), " <{}>", value_name); }
+    if (kind != ECommandOptionKind::Flag and not value_name.empty()) { std::format_to(std::back_inserter(label), " <{}>", value_name); }
     return label;
 }
 
@@ -160,7 +160,7 @@ std::string format_command_help(const RegistryImpl & registry, CommandIndex cmd_
     rows.clear();
     if (not cmd.m_help_flag_names.empty()) {
         rows.push_back(HelpRow {
-            .m_left = format_option_label(cmd.m_help_flag_names, CommandOptionKind::eFlag, {}, scratch),
+            .m_left = format_option_label(cmd.m_help_flag_names, ECommandOptionKind::Flag, {}, scratch),
             .m_right = std::pmr::string {cmd.m_help_flag_description, std::addressof(scratch)},
         });
     }

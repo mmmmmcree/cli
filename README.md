@@ -10,7 +10,7 @@ Zero-third-party-dependency C++23 command registration, typed argument parsing, 
 - **Dual entry points (startup + REPL)**:
   - `parse(std::span<const std::string_view>)` and `lcf::cli::utils::parse_argv(registry, argc, argv)` for startup flags/options.
   - `parseLine(std::string_view)` with quote/escape tokenization, automatic bound-default restoration between invocations, and `setRestOfLine(true)` trailing capture for console/REPL commands (cannot be combined with variadic positionals).
-- **Built-in help & completion metadata**: Auto-formats aligned `--help`/`-h` usage text and provides renderer-agnostic `complete(line, cursor)` results (`CompletionResult::isEmpty()`, subcommands, aliases, options, `--opt=val`, choice lists, custom completers preserving explicit `CompletionKind`, and inline hints) that bridge directly to `lcf::console`.
+- **Built-in help & completion metadata**: Auto-formats aligned `--help`/`-h` usage text and provides renderer-agnostic `complete(line, cursor)` results (`CompletionResult::isEmpty()`, subcommands, aliases, options, `--opt=val`, choice lists, custom completers preserving explicit `ECompletionKind`, and inline hints) that bridge directly to `lcf::console`.
 
 ## Build, Examples & Sandbox
 

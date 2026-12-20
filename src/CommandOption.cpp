@@ -7,9 +7,9 @@
 
 namespace lcf::cli {
 
-CommandOptionKind OptionView::getKind() const noexcept
+ECommandOptionKind OptionView::getKind() const noexcept
 {
-    if (not *this) { return CommandOptionKind::eValue; }
+    if (not *this) { return ECommandOptionKind::Value; }
     return m_registry_bh->getOptionNode(m_index).m_kind;
 }
 
@@ -115,7 +115,7 @@ CommandOption & CommandOption::setRestOfLine(bool rest_of_line) noexcept
     return *this;
 }
 
-CommandOptionKind CommandOption::getKind() const noexcept
+ECommandOptionKind CommandOption::getKind() const noexcept
 { return OptionView {*this}.getKind(); }
 
 std::string_view CommandOption::getShortName() const noexcept

@@ -57,7 +57,7 @@ struct OptionNode
         std::string_view prefix,
         std::size_t replace_begin,
         std::size_t replace_end,
-        CompletionKind kind,
+        ECompletionKind kind,
         std::vector<CompletionCandidate> & out) const;
 
     std::pmr::vector<std::pmr::string> m_names;
@@ -72,7 +72,7 @@ struct OptionNode
     validator_fn_t m_validator_fn {};
     completer_fn_t m_completer_fn {};
     std::size_t m_count = 0;
-    CommandOptionKind m_kind = CommandOptionKind::eValue;
+    ECommandOptionKind m_kind = ECommandOptionKind::Value;
     bool m_required = false;
     bool m_rest_of_line = false;
     bool m_multi_value = false;

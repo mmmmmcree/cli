@@ -40,7 +40,7 @@ struct ParseResult
     std::optional<T> getValue(OptionView option) const
     {
         if (not this->isSameRegistry(option)) { return std::nullopt; }
-        if (option.getKind() == CommandOptionKind::eFlag) {
+        if (option.getKind() == ECommandOptionKind::Flag) {
             if constexpr (std::same_as<T, bool>) {
                 const details::ParsedOptionEntry * entry_p = this->findEntry(option.m_index);
                 return entry_p != nullptr and entry_p->m_count > 0u;

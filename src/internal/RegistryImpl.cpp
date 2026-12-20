@@ -207,7 +207,7 @@ void OptionNode::collectCompletions(
     std::string_view prefix,
     std::size_t replace_begin,
     std::size_t replace_end,
-    CompletionKind kind,
+    ECompletionKind kind,
     std::vector<CompletionCandidate> & out) const
 {
     if (m_completer_fn) {
@@ -218,7 +218,7 @@ void OptionNode::collectCompletions(
                 cand.m_replace_begin = replace_begin;
                 cand.m_replace_end = replace_end;
             }
-            if (cand.m_kind == CompletionKind::eUnspecified) { cand.m_kind = kind; }
+            if (cand.m_kind == ECompletionKind::Unspecified) { cand.m_kind = kind; }
         }
         return;
     }
@@ -298,13 +298,13 @@ OptionIndex RegistryImpl::addFlagNode(CommandIndex cmd_index, std::string_view n
         .m_description = description,
         .m_target_p = target_p,
         .m_reset_slot_uh = std::move(reset_slot_uh),
-        .m_kind = CommandOptionKind::eFlag,
+        .m_kind = ECommandOptionKind::Flag,
     });
 }
 
 OptionIndex RegistryImpl::addBoundOptionNode(CommandIndex cmd_index, ValueBindingDesc && desc)
 {
-    const bool is_positional = (desc.m_kind == CommandOptionKind::ePositional);
+    const bool is_positional = (desc.m_kind == ECommandOptionKind::Positional);
     auto parsed = parse_name_spec(desc.m_names, is_positional, *m_resource_p);
     if (not parsed) { this->recordRegistrationError(cmd_index, std::move(parsed.error())); }
 

@@ -284,7 +284,7 @@ TEST(CliHandles, NullSafetyAndHierarchyNavigation)
         EXPECT_FALSE(cmd.isSubcommandRequired()); EXPECT_TRUE(cmd.formatHelp().empty()); EXPECT_TRUE(cmd.complete("a", 1u).isEmpty());
     };
     auto check_null_opt = [](auto opt) {
-        EXPECT_FALSE(opt); EXPECT_EQ(opt.getKind(), cli::CommandOptionKind::eValue);
+        EXPECT_FALSE(opt); EXPECT_EQ(opt.getKind(), cli::ECommandOptionKind::Value);
         EXPECT_TRUE(opt.getShortName().empty()); EXPECT_TRUE(opt.getLongName().empty()); EXPECT_TRUE(opt.getPrimaryName().empty());
         EXPECT_TRUE(opt.getDescription().empty()); EXPECT_TRUE(opt.getValueName().empty()); EXPECT_TRUE(opt.getDefaultText().empty());
         EXPECT_FALSE(opt.isRequired()); EXPECT_FALSE(opt.isRestOfLine()); EXPECT_FALSE(opt.isMultiValue());
@@ -314,10 +314,10 @@ TEST(CliHandles, NullSafetyAndHierarchyNavigation)
 
     EXPECT_EQ(sub.getParent(), root); EXPECT_EQ(root.findCommand("build"), sub);
     EXPECT_EQ(sub.findOption("--dry"), dry_opt); EXPECT_EQ(sub.findOption("-d"), dry_opt); EXPECT_FALSE(sub.findOption("--missing"));
-    EXPECT_EQ(dry_opt.getKind(), cli::CommandOptionKind::eFlag);
-    EXPECT_EQ(cli::OptionView {dry_opt}.getKind(), cli::CommandOptionKind::eFlag);
-    EXPECT_EQ(jobs_opt.getKind(), cli::CommandOptionKind::eValue);
-    EXPECT_EQ(target_pos.getKind(), cli::CommandOptionKind::ePositional);
+    EXPECT_EQ(dry_opt.getKind(), cli::ECommandOptionKind::Flag);
+    EXPECT_EQ(cli::OptionView {dry_opt}.getKind(), cli::ECommandOptionKind::Flag);
+    EXPECT_EQ(jobs_opt.getKind(), cli::ECommandOptionKind::Value);
+    EXPECT_EQ(target_pos.getKind(), cli::ECommandOptionKind::Positional);
 
     sub.setHelpFlag("-?,--usage", "Custom help");
     const auto help = registry.parseLine("build -?");
@@ -501,7 +501,7 @@ TEST(CliCompleter, CompletesSlotsHintsAndShiftRanges)
     log_cmd.addOption<int>("-s,--steps", "Step count");
     log_cmd.addPositional<std::string>("target", "Target file").setCompleter([](std::string_view p, std::vector<cli::CompletionCandidate> & out) {
         if (std::string_view {"cmd_alias"}.starts_with(p)) {
-            out.push_back(cli::CompletionCandidate {.m_insert_text = "cmd_alias", .m_kind = cli::CompletionKind::eCommand});
+            out.push_back(cli::CompletionCandidate {.m_insert_text = "cmd_alias", .m_kind = cli::ECompletionKind::Command});
         }
         for (const std::string_view n : std::array<std::string_view, 2> {"alpha.txt", "beta.txt"}) {
             if (n.starts_with(p)) { out.push_back(cli::CompletionCandidate {.m_insert_text = std::string {n}, .m_description = "File"}); }
@@ -523,9 +523,9 @@ TEST(CliCompleter, CompletesSlotsHintsAndShiftRanges)
     EXPECT_FALSE(has_candidate(c5, "--level")); EXPECT_TRUE(has_candidate(c5, "--steps"));
     const auto c6 = registry.complete("/log al trailing", 7u);
     ASSERT_EQ(c6.getCandidates().size(), 1u); EXPECT_EQ(c6.getCandidates()[0].getInsertText(), "alpha.txt");
-    EXPECT_EQ(c6.getCandidates()[0].getKind(), cli::CompletionKind::ePositional); EXPECT_TRUE(c6.getInlineHint().empty());
+    EXPECT_EQ(c6.getCandidates()[0].getKind(), cli::ECompletionKind::Positional); EXPECT_TRUE(c6.getInlineHint().empty());
     const auto c7 = registry.complete("/log cmd", 8u);
-    ASSERT_EQ(c7.getCandidates().size(), 1u); EXPECT_EQ(c7.getCandidates()[0].getKind(), cli::CompletionKind::eCommand);
+    ASSERT_EQ(c7.getCandidates().size(), 1u); EXPECT_EQ(c7.getCandidates()[0].getKind(), cli::ECompletionKind::Command);
     EXPECT_TRUE(registry.complete("/zzz", 4u).isEmpty());
 
     constexpr std::size_t k_max = std::numeric_limits<std::size_t>::max();
